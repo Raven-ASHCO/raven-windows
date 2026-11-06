@@ -208,7 +208,7 @@ public sealed class MockRavenTests
     {
         (MockRaven engine, _) = Ready(demo: false);
         const string invite = "raven:rvn1qnewfriendaddress0123456789abcdefgh:" +
-            "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff@192.168.1.50:7420";
+            "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff@192.0.2.50:7420";
 
         JsonObject raw = await engine.CallAsync(RavenOps.CardParse, new JsonObject { ["text"] = invite });
         Assert.IsFalse(raw.ContainsKey("words"), "card.parse never returns the friend's security words");
@@ -278,7 +278,7 @@ public sealed class MockRavenTests
     public async Task Cards_InternetRoutesAreLeftOutWithANote_InRelease_AndReadInTheLab()
     {
         const string card = "RAVEN CARD v1\naddress=rvn1qcardfriendaddress0123456789abcdef\n" +
-            "lan=192.168.1.60:7420\ninet=198.51.100.7:7422\np2p=/ip4/198.51.100.7/tcp/7423\n";
+            "lan=192.0.2.60:7420\ninet=198.51.100.7:7422\np2p=/ip4/198.51.100.7/tcp/7423\n";
 
         (MockRaven release, _) = Ready(demo: false);
         CardParsed left = await release.CardParseAsync(card);

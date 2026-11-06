@@ -48,7 +48,7 @@ git submodule update --init
 | `tools/package/` | `install.ps1` and `uninstall.ps1`, the per-user install and removal that go into the zip |
 | `INSTALL-Windows.md` | The install guide for people who never installed an unsigned app (also in the zip) |
 | `.github/workflows/package.yml` | Builds the package on GitHub's Windows runner (run by hand, or on a `v*` tag) and keeps the zip and the `.sha256` as an artifact |
-| `tests/Raven.Windows.Tests/` | MSTest: the real engine (`EngineTests`: `raven_client.dll` on a throwaway profile, incl. the Network, Check and Security view models), the engine wrapper without its library, MockRaven (incl. the privacy operations, error texts and the network ops in release and lab mode), the Network screens' view models (`NetworkViewModelTests`, `NetworkScreensTests`: every way state, consent, restart, NOT_AVAILABLE_YET / CONSENT_NEEDED, Lock v2, routes), path chips and network presenters, verify words and old code (match / typo / mismatch, groups of four, the old-code intro), string keys, sanitiser, envelope, background engine, app id, the files next to Raven.exe (`PackagingTests`), theme tokens, presenters and time phrases, the tray menu and breathing, the page of open source licences (`LicencePageTests`) and the licence files the package carries (`LicencesTests`) |
+| `tests/Raven.Windows.Tests/` | MSTest: the real engine (`EngineTests`: `raven_client.dll` on a throwaway profile, incl. the Network, Check and Security view models), the engine wrapper without its library, MockRaven (incl. the privacy operations, error texts and the network ops in release and lab mode), the Network screens' view models (`NetworkViewModelTests`, `NetworkScreensTests`: every way state, consent, restart, NOT_AVAILABLE_YET / CONSENT_NEEDED, Lock v2, routes), path chips and network presenters, verify words and old code (match / typo / mismatch, groups of four, the old-code intro), string keys, sanitiser, envelope, background engine, app id, the files next to Raven.exe (`PackagingTests`), only documentation addresses in this repository (`AddressesTests`), theme tokens, presenters and time phrases, the tray menu and breathing, the page of open source licences (`LicencePageTests`) and the licence files the package carries (`LicencesTests`) |
 
 ## Build and run (Windows 10 1809+ / Windows 11)
 
@@ -209,7 +209,7 @@ trusted signature, and there is no code-signing certificate yet.
   Sending to someone not in touch: it waits (24 h).
 - **Trying Add a friend:** paste any invite or card of the mock format (a card's fields one per line
   or on one line, as Copy gives your own), for example
-  `raven:rvn1qnewfriendaddress0123456789abcdefgh:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff@192.168.1.50:7420`.
+  `raven:rvn1qnewfriendaddress0123456789abcdefgh:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff@192.0.2.50:7420`.
   A card in lines (`RAVEN CARD v1`, `address=rvn1...`, optionally `lan=`, `inet=`, `p2p=`) with an
   `inet=` or `p2p=` line answers as a 0.1.0 release engine does: those routes are left out
   (`ignored_routes`), with the engine's `note`, and the dialog shows `add.paste.ignoredRoutes`

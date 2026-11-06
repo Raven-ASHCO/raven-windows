@@ -141,29 +141,29 @@ public sealed class E1RoundThreeTests
     [TestMethod]
     public async Task Routes_ShowTheAddressInUseAndSaveIt()
     {
-        string friend = $"{{\"address\":\"{Friend}\",\"name\":\"win-c\",\"short_address\":\"rvn1qwinc\",\"verified\":true,\"presence\":\"in_touch\",\"lan\":\"192.168.0.24:17420\"}}";
+        string friend = $"{{\"address\":\"{Friend}\",\"name\":\"win-c\",\"short_address\":\"rvn1qwinc\",\"verified\":true,\"presence\":\"in_touch\",\"lan\":\"198.51.100.24:17420\"}}";
         string routes(string saved, bool stale) => $"{{\"address\":\"{Friend}\",\"verified\":true,\"hide_ip\":false," +
             $"\"routes\":[{{\"kind\":\"lan\",\"label\":\"Same network\",\"value\":\"{saved}\",\"state\":\"on\"}}]," +
-            $"\"lan_now\":{{\"addr\":\"192.168.0.24:17420\",\"at_ms\":{Now - 300_000},\"saved_stale\":{(stale ? "true" : "false")}}}," +
+            $"\"lan_now\":{{\"addr\":\"198.51.100.24:17420\",\"at_ms\":{Now - 300_000},\"saved_stale\":{(stale ? "true" : "false")}}}," +
             "\"carriers\":{\"hints\":\"lab\",\"told\":[],\"told_unknown\":0,\"listed\":[],\"receipts_stranded\":false}}";
         StubEngine engine = new StubEngine()
             .Answer(RavenOps.ContactsList, $"{{\"contacts\":[{friend}]}}")
-            .Answer(RavenOps.ContactsRoutes, routes("192.168.1.146:17420", stale: true))
+            .Answer(RavenOps.ContactsRoutes, routes("192.0.2.146:17420", stale: true))
             .Answer(RavenOps.ContactsSetAddress, $"{{\"contact\":{friend}}}");
         var vm = new ContactRoutesViewModel(engine, new Contact { Address = Friend, Name = "win-c", Verified = true }, () => Now);
         await vm.LoadAsync();
         Assert.IsNull(vm.Error);
-        Assert.AreEqual(Loc.Format("network.routes.lanNow", ("name", "win-c"), ("addr", "192.168.0.24:17420"),
+        Assert.AreEqual(Loc.Format("network.routes.lanNow", ("name", "win-c"), ("addr", "198.51.100.24:17420"),
             ("when", RelativeTime.Ago(Now - 300_000, Now))), vm.LanNowText);
-        Assert.AreEqual(Loc.Format("network.routes.lanStale", ("addr", "192.168.1.146:17420"), ("name", "win-c")), vm.LanStaleText);
+        Assert.AreEqual(Loc.Format("network.routes.lanStale", ("addr", "192.0.2.146:17420"), ("name", "win-c")), vm.LanStaleText);
         Assert.IsTrue(vm.CanUseLanNow);
 
-        engine.Answer(RavenOps.ContactsRoutes, routes("192.168.0.24:17420", stale: false));
+        engine.Answer(RavenOps.ContactsRoutes, routes("198.51.100.24:17420", stale: false));
         Assert.IsTrue(await vm.UseLanNowAsync());
         Assert.IsTrue(vm.Saved);
         Assert.IsNull(vm.LanStaleText);
         Assert.IsFalse(vm.CanUseLanNow);
-        Assert.AreEqual("192.168.0.24:17420", vm.RouteLines.Single(r => r.Kind == "lan").Value);
+        Assert.AreEqual("198.51.100.24:17420", vm.RouteLines.Single(r => r.Kind == "lan").Value);
     }
 
     /// <summary>6. The Network page lists the peer-to-peer addresses friends could use; this computer's own only under Technical details.</summary>
@@ -172,10 +172,10 @@ public sealed class E1RoundThreeTests
     {
         string[] all =
         {
-            "/ip4/127.0.0.1/tcp/17423/p2p/12D3", "/ip4/192.168.0.16/tcp/17423/p2p/12D3", "/ip6/::1/tcp/17423/p2p/12D3",
+            "/ip4/127.0.0.1/tcp/17423/p2p/12D3", "/ip4/192.0.2.16/tcp/17423/p2p/12D3", "/ip6/::1/tcp/17423/p2p/12D3",
             "/ip6/fe80::1%12/tcp/17423", "/ip4/169.254.3.4/udp/17423/quic-v1", "/ip6/2001:db8::7/tcp/17423",
         };
-        CollectionAssert.AreEqual(new[] { "/ip4/192.168.0.16/tcp/17423/p2p/12D3", "/ip6/2001:db8::7/tcp/17423" },
+        CollectionAssert.AreEqual(new[] { "/ip4/192.0.2.16/tcp/17423/p2p/12D3", "/ip6/2001:db8::7/tcp/17423" },
             NetworkPresenter.P2pAddressesShown(all));
         Assert.IsFalse(Loc.Get("network.way.randomPort").Contains("7420", StringComparison.Ordinal));
     }

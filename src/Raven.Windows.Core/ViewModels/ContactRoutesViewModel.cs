@@ -60,7 +60,7 @@ public sealed class ContactRoutesViewModel
 
     /// <summary>
     /// Where Raven reaches the friend on the local network now ("Raven last reached win-c at
-    /// 192.168.0.24:17420 (5 min ago)."), from lan_now; null when not known (E1: only the old saved
+    /// 198.51.100.24:17420 (5 min ago)."), from lan_now; null when not known (E1: only the old saved
     /// address was shown while every message went to the new one).
     /// </summary>
     public string? LanNowText { get; private set; }

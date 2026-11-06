@@ -46,7 +46,7 @@ public sealed partial class MockRaven : IRavenEngine
 
     /// <summary>Rena's old letters-and-digits code (the same demo value in all three apps' mocks).</summary>
     public const string RenaOldCode = "Tq7m-29Xa-hKe4";
-    public const string DemoLanAddress = "192.168.1.20";
+    public const string DemoLanAddress = "192.0.2.20";
     public const int DemoPort = 7420;
     public const string LanPath = "LAN direct";
     /// <summary>The stable kind of <see cref="LanPath"/> (API.md, Message path_kind).</summary>
@@ -976,16 +976,16 @@ public sealed partial class MockRaven : IRavenEngine
 
     private void SeedDemoFriends(long now)
     {
-        var ali = new Friend(NewContact(AliAddress, "Ali", verified: true, Presences.InTouch, now - 30 * Second, "192.168.1.23:7420"), DemoKey("ali"));
+        var ali = new Friend(NewContact(AliAddress, "Ali", verified: true, Presences.InTouch, now - 30 * Second, "192.0.2.23:7420"), DemoKey("ali"));
         ali.Messages.Add(new Message { Id = NextId(), Address = AliAddress, Direction = Directions.In, Text = "Are you coming to the meeting?", AtMs = now - 5 * Minute, State = MessageStates.Delivered, Path = LanPath, PathKind = LanKind });
         ali.Messages.Add(new Message { Id = NextId(), Address = AliAddress, Direction = Directions.Out, Text = "Yes, see you there", AtMs = now - 4 * Minute, State = MessageStates.Delivered, Path = LanPath, PathKind = LanKind, Attempts = 1 });
         // Ali's question was read (and answered) before the demo starts.
         ali.ReadUpTo = ali.Messages[^1].Id;
 
-        var mina = new Friend(NewContact(MinaAddress, "Mina", verified: true, Presences.Waiting, now - 26 * Hour, "192.168.1.31:7420"), DemoKey("mina"));
+        var mina = new Friend(NewContact(MinaAddress, "Mina", verified: true, Presences.Waiting, now - 26 * Hour, "192.0.2.31:7420"), DemoKey("mina"));
         mina.Messages.Add(new Message { Id = NextId(), Address = MinaAddress, Direction = Directions.Out, Text = "Running late, start without me.", AtMs = now - 2 * Hour, State = MessageStates.Waiting, UntilMs = now + 22 * Hour, Attempts = 1 });
 
-        var rena = new Friend(NewContact(RenaAddress, "Rena", verified: false, Presences.None, null, "192.168.1.40:7420"), DemoKey("rena"), RenaOldCode);
+        var rena = new Friend(NewContact(RenaAddress, "Rena", verified: false, Presences.None, null, "192.0.2.40:7420"), DemoKey("rena"), RenaOldCode);
 
         _friends.Add(ali);
         _friends.Add(mina);
