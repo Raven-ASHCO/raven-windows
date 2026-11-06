@@ -34,7 +34,7 @@ public sealed class YouDialog : ContentDialog
             words.IsTextSelectionEnabled = true;
             panel.Children.Add(words);
         }
-        string card = TextSanitizer.SingleLine(me.Card);
+        string card = YouPresenter.CardLine(me.Card);
         if (card.Length > 0)
         {
             panel.Children.Add(Ui.Text(Loc.Get("you.card"), "RavenSecondaryTextStyle"));

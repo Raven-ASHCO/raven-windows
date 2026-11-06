@@ -115,6 +115,19 @@ public sealed class PresentationTests
         Assert.AreEqual(new YouPresenter.Lines("You", null), YouPresenter.For(null, null));
     }
 
+    /// <summary>
+    /// Your card as You and Add a friend show it and Copy puts it on the clipboard: one line with
+    /// nothing hidden in it (no line breaks, controls, bidi or invisible characters), so it pastes
+    /// whole into a message, an email or a terminal.
+    /// </summary>
+    [TestMethod]
+    public void YourCard_IsOneCleanLine()
+    {
+        const string engine = " raven-card/1 address=rvn1qexample\u202E pub_hex=00\r\nfingerprint=Ab3d-Ef56-Gh78\u200B\tonion=x\u0007\n";
+        Assert.AreEqual("raven-card/1 address=rvn1qexample pub_hex=00 fingerprint=Ab3d-Ef56-Gh78 onion=x", YouPresenter.CardLine(engine));
+        Assert.AreEqual(string.Empty, YouPresenter.CardLine(null));
+    }
+
     /// <summary>E1: no time on bubbles.</summary>
     [TestMethod]
     public void BubbleTime_IsShort()

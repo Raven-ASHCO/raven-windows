@@ -222,6 +222,13 @@ public static class YouPresenter
         string code = TextSanitizer.SingleLine(me?.OldCode ?? string.Empty);
         return new Lines(title, code.Length == 0 ? null : Loc.Format("you.fingerprint", ("code", code)));
     }
+
+    /// <summary>
+    /// Your card (identity.me, card.make) as You and Add a friend show it and Copy puts it on the
+    /// clipboard: your key and your Tor address (an invite has no Tor address), on one line with
+    /// nothing hidden in it, so it pastes whole into a message, an email or a terminal.
+    /// </summary>
+    public static string CardLine(string? card) => TextSanitizer.SingleLine(card);
 }
 
 /// <summary>The one-line ticker ("toast line") under the messages.</summary>

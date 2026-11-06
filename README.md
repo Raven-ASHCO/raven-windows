@@ -205,7 +205,8 @@ trusted signature, and there is no code-signing certificate yet.
   waiting message gets a signed receipt. A status check (`status_ok`) every 2 s drives the heart.
   Sending to Ali: `send_started` at once, "Sent, not confirmed yet" at 0.7 s, receipt at 1.1 s.
   Sending to someone not in touch: it waits (24 h).
-- **Trying Add a friend:** paste any invite of the mock format, for example
+- **Trying Add a friend:** paste any invite or card of the mock format (a card's fields one per line
+  or on one line, as Copy gives your own), for example
   `raven:rvn1qnewfriendaddress0123456789abcdefgh:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff@192.168.1.50:7420`.
   A card in lines (`RAVEN CARD v1`, `address=rvn1...`, optionally `lan=`, `inet=`, `p2p=`) with an
   `inet=` or `p2p=` line answers as a 0.1.0 release engine does: those routes are left out
@@ -353,6 +354,10 @@ would feel foreign. What changed from the earlier look, and how:
   bidi, zero-width and other invisible characters removed, stacked combining marks capped,
   newlines normalised); names use a single-line form. A response with a field named like a secret
   (`seed`, `private_key`, `plaintext`, `recovery`) is refused unread.
+- **Add a friend:** Share yours shows your card, your key and your Tor address (an invite has no Tor
+  address), and Copy copies exactly the line shown, as You does (`YouPresenter.CardLine`: one line
+  with nothing hidden in it, so it pastes whole into a message, an email or a terminal). Never the
+  network address of this computer (see Open issues).
 - **Security words:** your words with read-aloud highlight (800 ms steps, click to pick a word,
   "Say: {word}"), word 10 marked as the check word, old code shown. Check words: typed words become
   neutral chips (tooltip "Raven word"), completion after 3 letters (`verify.word_hint`), Enter

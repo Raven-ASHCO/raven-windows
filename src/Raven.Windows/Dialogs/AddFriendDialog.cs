@@ -14,9 +14,10 @@ namespace Raven.Windows.Dialogs;
 
 /// <summary>
 /// Add a friend, with the step strip "Share yours · Paste theirs · Check words".
-/// 1. Share: your invite (public information only) with Copy. It never holds the network
-///    address of this computer: it is shared in plain text, and friends you verified learn
-///    where to reach you inside your encrypted link.
+/// 1. Share: your card (your key and your Tor address, public information only) on one line,
+///    and Copy, which copies exactly that line. It never holds the network address of this
+///    computer: it is shared in plain text, and friends you verified learn where to reach you
+///    inside your encrypted link.
 /// 2. Paste: your friend's invite or card; once Raven reads it the box collapses to a
 ///    one-line summary (click it to edit), with a line when the engine left the card's
 ///    internet or peer-to-peer routes out (card.parse "note"). Then the name you want to use.
@@ -38,7 +39,7 @@ public sealed class AddFriendDialog : ContentDialog
 
     // 1. Share
     private readonly StackPanel _sharePanel = new() { Spacing = 10 };
-    private readonly TextBlock _inviteText;
+    private readonly TextBlock _cardText;
     private readonly Button _copyButton = new();
 
     // 2. Paste
@@ -60,7 +61,7 @@ public sealed class AddFriendDialog : ContentDialog
     private readonly DispatcherQueueTimer _parseTimer;
     private Step _step = Step.Share;
     private CardParsed? _parsed;
-    private string _invite = string.Empty;
+    private string _card = string.Empty;
     private int _parseVersion;
 
     public AddFriendDialog(RavenSession session)
@@ -80,11 +81,11 @@ public sealed class AddFriendDialog : ContentDialog
 
         // 1. Share yours
         _sharePanel.Children.Add(Ui.Text(Loc.Get("add.share.body")));
-        _inviteText = Ui.Text(string.Empty, "RavenMonoTextStyle");
-        var inviteCard = new Border { Style = Ui.Style("RavenCardStyle"), Padding = new Thickness(12), Child = _inviteText };
-        _sharePanel.Children.Add(inviteCard);
+        _cardText = Ui.Text(string.Empty, "RavenMonoTextStyle");
+        var cardBox = new Border { Style = Ui.Style("RavenCardStyle"), Padding = new Thickness(12), Child = _cardText };
+        _sharePanel.Children.Add(cardBox);
         _copyButton.Content = Loc.Get("add.share.copy");
-        _copyButton.Click += (_, _) => CopyInvite();
+        _copyButton.Click += (_, _) => CopyCard();
         _sharePanel.Children.Add(_copyButton);
         _sharePanel.Children.Add(Ui.Text(Loc.Get("add.share.public"), "RavenSecondaryTextStyle"));
 
@@ -243,17 +244,18 @@ public sealed class AddFriendDialog : ContentDialog
     // ------------------------------------------------------------------ 1. share
 
     /// <summary>
-    /// Your invite as the engine makes it. It never holds the network address of this computer
-    /// (card.make is asked without it, RavenApi.CardMakeAsync): friends you verified learn where to
-    /// reach you inside your encrypted link.
+    /// Your card as the engine makes it, on one line (YouPresenter.CardLine, as You shows it): your
+    /// key and your Tor address; the invite has no Tor address. It never holds the network address
+    /// of this computer (card.make is asked without it, RavenApi.CardMakeAsync): friends you
+    /// verified learn where to reach you inside your encrypted link.
     /// </summary>
     private async Task LoadCardAsync()
     {
         try
         {
             CardMade card = await _session.Engine.CardMakeAsync();
-            _invite = card.Invite;
-            _inviteText.Text = card.Invite;
+            _card = YouPresenter.CardLine(card.Card);
+            _cardText.Text = _card;
             _copyButton.Content = Loc.Get("add.share.copy");
             _errorBar.IsOpen = false;
         }
@@ -263,11 +265,12 @@ public sealed class AddFriendDialog : ContentDialog
         }
     }
 
-    private void CopyInvite()
+    /// <summary>Copies exactly the card shown above: one line with nothing hidden in it, so it pastes whole.</summary>
+    private void CopyCard()
     {
-        if (string.IsNullOrEmpty(_invite)) return;
+        if (string.IsNullOrEmpty(_card)) return;
         var data = new DataPackage();
-        data.SetText(_invite);
+        data.SetText(_card);
         Clipboard.SetContent(data);
         _copyButton.Content = "✓ " + Loc.Get("add.share.copied");
     }

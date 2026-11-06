@@ -473,8 +473,9 @@ public sealed partial class MockRaven : IRavenEngine
     private readonly record struct ParsedCard(string Address, string? Lan, bool Internet = false, bool P2p = false);
 
     /// <summary>
-    /// Mock formats: "raven:&lt;address&gt;:&lt;pub_hex&gt;[@ip:port]" or the "RAVEN CARD" lines
-    /// (address=, lan=, and inet= / p2p= for the routes a release build leaves out).
+    /// Mock formats: "raven:&lt;address&gt;:&lt;pub_hex&gt;[@ip:port]" or the "RAVEN CARD" fields
+    /// (address=, lan=, and inet= / p2p= for the routes a release build leaves out), one per line or
+    /// on one line (as Add a friend copies a card).
     /// </summary>
     private static ParsedCard ParseCard(string text)
     {
@@ -498,7 +499,7 @@ public sealed partial class MockRaven : IRavenEngine
         }
         else
         {
-            foreach (string raw in t.Split('\n'))
+            foreach (string raw in t.Split(new[] { '\n', ' ' }))
             {
                 string line = raw.Trim();
                 if (line.StartsWith("address=", StringComparison.Ordinal)) address = line["address=".Length..];

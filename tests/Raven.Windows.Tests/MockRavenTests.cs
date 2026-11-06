@@ -252,6 +252,28 @@ public sealed class MockRavenTests
         Assert.AreEqual(me.Invite, card.Invite);
     }
 
+    /// <summary>
+    /// Add a friend copied your invite, which has no Tor address, while its text and You give your
+    /// card: Copy copies your card, the one line the dialog shows, and Raven reads that line back as
+    /// a card (here your own, refused as such).
+    /// </summary>
+    [TestMethod]
+    public async Task AddAFriend_CopiesYourCard_OnOneLine()
+    {
+        (MockRaven engine, _) = Ready(demo: false);
+        CardMade made = await engine.CardMakeAsync();
+        string copied = YouPresenter.CardLine(made.Card);
+        Assert.AreNotEqual(TextSanitizer.SingleLine(made.Invite), copied, "the card, not the invite");
+        StringAssert.Contains(copied, MockRaven.MyAddress);
+        StringAssert.Contains(copied, MockRaven.MyPublicKeyHex);
+        Assert.IsFalse(copied.Contains('\n') || copied.Contains('\r'), copied);
+        Assert.AreEqual(YouPresenter.CardLine((await engine.IdentityMeAsync()).Card), copied, "the card You shows");
+
+        RavenException own = await Assert.ThrowsExactlyAsync<RavenException>(() => engine.CardParseAsync(copied));
+        Assert.AreEqual(RavenErrorCodes.CardInvalid, own.Code);
+        Assert.AreEqual("card address equals this identity", own.Detail, "read as your own card");
+    }
+
     [TestMethod]
     public async Task Cards_InternetRoutesAreLeftOutWithANote_InRelease_AndReadInTheLab()
     {
