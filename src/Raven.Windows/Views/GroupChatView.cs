@@ -424,13 +424,14 @@ public sealed class GroupChatView : UserControl
 
     private GroupBubble AddOrUpdate(GroupMessage message, bool receiptsChanged)
     {
+        bool friend = AuthorIsFriend(message);
         if (_bubbles.TryGetValue(message.Id, out GroupBubble? existing))
         {
-            existing.Update(message, _open.Contains(message.Id), receiptsChanged);
+            existing.Update(message, friend, _open.Contains(message.Id), receiptsChanged);
             return existing;
         }
         var bubble = new GroupBubble(message, _bubbleMaxWidth, id => ToggleDetails(id));
-        bubble.Update(message, _open.Contains(message.Id), animate: false);
+        bubble.Update(message, friend, _open.Contains(message.Id), animate: false);
         _bubbles[message.Id] = bubble;
         if (_lastAtMs is not long last || RelativeTime.DifferentDays(last, message.AtMs))
             _messages.Children.Add(DayLine(message.AtMs));
@@ -442,8 +443,11 @@ public sealed class GroupChatView : UserControl
     private void ToggleDetails(string id)
     {
         if (!_open.Remove(id)) _open.Add(id);
-        if (_bubbles.TryGetValue(id, out GroupBubble? bubble)) bubble.Update(bubble.Message, _open.Contains(id), animate: false);
+        if (_bubbles.TryGetValue(id, out GroupBubble? bubble)) bubble.Update(bubble.Message, AuthorIsFriend(bubble.Message), _open.Contains(id), animate: false);
     }
+
+    /// <summary>Whose name a member's message carries: the engine's from_friend, else the author's key (GroupPresenter.AuthorIsFriend).</summary>
+    private bool AuthorIsFriend(GroupMessage message) => GroupPresenter.AuthorIsFriend(message, _members, _contacts);
 
     private static UIElement DayLine(long atMs)
     {
@@ -560,10 +564,15 @@ public sealed class GroupChatView : UserControl
 
     // ------------------------------------------------------------------ one bubble
 
-    /// <summary>A group message: the author's name and avatar (members' messages), or the ring and receipts (yours).</summary>
+    /// <summary>
+    /// A group message: the author's name and avatar (members' messages), or the ring and receipts
+    /// (yours). An author who is not your friend is named with "not your friend", name and avatar in
+    /// a neutral colour, never the colour from the address.
+    /// </summary>
     private sealed class GroupBubble
     {
         private readonly TextBlock _from;
+        private readonly Avatar _author = new(22, withDot: false);
         private readonly TextBlock _time;
         private readonly TextBlock _passedOn;
         private readonly GroupRing _ring = new();
@@ -587,7 +596,7 @@ public sealed class GroupChatView : UserControl
                 RenderTransform = LiftTransform,
                 RenderTransformOrigin = new WinPoint(mine ? 1 : 0, 1),
             };
-            _from = Ui.Text(string.Empty, $"RavenAvatarText{AvatarRule.IndexFor(message.FromAddress)}Style");
+            _from = Ui.Text(string.Empty, "RavenAvatarTextNeutralStyle");
             _from.FontSize = 12;
             _from.Margin = new Thickness(30, 0, 0, 3);
             _time = Ui.Text(RelativeTime.BubbleTime(message.AtMs, RavenSession.NowMs), "RavenMetaTextStyle");
@@ -627,11 +636,9 @@ public sealed class GroupChatView : UserControl
             else
             {
                 meta.Children.Add(_passedOn);
-                var author = new Avatar(22, withDot: false);
-                author.Set(message.FromAddress, TextSanitizer.SingleLine(message.FromName));
                 var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                author.Root.VerticalAlignment = VerticalAlignment.Bottom;
-                line.Children.Add(author.Root);
+                _author.Root.VerticalAlignment = VerticalAlignment.Bottom;
+                line.Children.Add(_author.Root);
                 line.Children.Add(Bubble);
                 Root.Children.Add(_from);
                 Root.Children.Add(line);
@@ -646,16 +653,21 @@ public sealed class GroupChatView : UserControl
         public TranslateTransform Rise { get; } = new();
         public CompositeTransform LiftTransform { get; } = new();
 
+        /// <param name="friend">A member's message: its author is named as a friend (GroupPresenter.AuthorIsFriend).</param>
         /// <param name="open">The receipts list shows (Details).</param>
         /// <param name="animate">A receipt just came: the arc that turned green fades in.</param>
-        public void Update(GroupMessage message, bool open, bool animate)
+        public void Update(GroupMessage message, bool friend, bool open, bool animate)
         {
             Message = message;
             Body.Text = message.Text;
             if (!message.Mine)
             {
-                string from = TextSanitizer.SingleLine(message.FromName);
+                string from = GroupPresenter.AuthorName(message.FromName, friend);
                 _from.Text = from;
+                _from.Style = Ui.Style(friend ? $"RavenAvatarText{AvatarRule.IndexFor(message.FromAddress)}Style" : "RavenAvatarTextNeutralStyle");
+                string name = TextSanitizer.SingleLine(message.FromName);
+                if (friend) _author.Set(message.FromAddress, name);
+                else _author.SetNeutral(name);
                 string? via = GroupPresenter.PassedOnBy(message);
                 _passedOn.Text = via ?? string.Empty;
                 _passedOn.Visibility = via is null ? Visibility.Collapsed : Visibility.Visible;

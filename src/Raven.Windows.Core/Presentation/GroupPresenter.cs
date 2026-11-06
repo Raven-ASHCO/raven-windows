@@ -39,6 +39,35 @@ public static class GroupPresenter
     }
 
     /// <summary>
+    /// Whether a group message's author is named as a friend (API.md, "Groups", Authors): you, or one
+    /// of your friends. The engine says so in from_friend. An engine without it is answered by the
+    /// author's key: the group's members (groups.get; null while not known) say whether that member
+    /// is your friend, and someone no longer in the group counts only with the address of a friend
+    /// you have not blocked. Never by the name: a member who is not your friend is named by the
+    /// admin's label, which can be any text, a friend's name too.
+    /// </summary>
+    public static bool AuthorIsFriend(GroupMessage message, IEnumerable<GroupMember>? members, IReadOnlyDictionary<string, Contact> contacts)
+    {
+        if (message.Mine) return true;
+        if (message.FromFriend is bool friend) return friend;
+        GroupMember? member = members?.FirstOrDefault(m => m.Address == message.FromAddress);
+        if (member is not null) return member.Friend || member.Me;
+        return contacts.TryGetValue(message.FromAddress, out Contact? contact) && !contact.Blocked;
+    }
+
+    /// <summary>
+    /// An author's name as a group shows it, on one clean line: with "not your friend" after the name
+    /// of someone who is not your friend ("Lena \u00B7 not your friend"), the mark alone for a blank name.
+    /// </summary>
+    public static string AuthorName(string? name, bool friend)
+    {
+        string shown = TextSanitizer.SingleLine(name);
+        if (friend) return shown;
+        string mark = Loc.Get("group.notFriend");
+        return shown.Length == 0 ? mark : shown + " \u00B7 " + mark;
+    }
+
+    /// <summary>
     /// The sidebar's line under the group's name: "5 members \u00B7 3 in touch now", "5 members", or
     /// that you left or were removed. <paramref name="inTouch"/> counts the members who are your
     /// friends and in touch now (null: not known yet).

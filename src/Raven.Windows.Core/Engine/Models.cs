@@ -931,6 +931,12 @@ public sealed class Group
     [JsonPropertyName("last_text")] public string? LastText { get; set; }
     /// <summary>The newest message's author (a name; "You" for yours).</summary>
     [JsonPropertyName("last_from")] public string? LastFrom { get; set; }
+    /// <summary>
+    /// Whether last_from is a name you chose (yours, a friend's); false: the admin's label, shown with
+    /// "not your friend" (API.md, "Groups", Authors). Null from an engine without it (before APP-02).
+    /// The sidebar shows no newest message, so nothing names last_from yet.
+    /// </summary>
+    [JsonPropertyName("last_from_friend")] public bool? LastFromFriend { get; set; }
 
     [JsonIgnore] public bool IsActive => Status == GroupStatuses.Active;
 }
@@ -969,6 +975,13 @@ public sealed class GroupMessage
     [JsonPropertyName("group")] public string Group { get; set; } = "";
     [JsonPropertyName("from_address")] public string FromAddress { get; set; } = "";
     [JsonPropertyName("from_name")] public string FromName { get; set; } = "";
+    /// <summary>
+    /// Whether from_name is a name you chose: true for yours and a friend's; false: the admin's label
+    /// (or "a former member"), shown with "not your friend" (API.md, "Groups", Authors). Null from an
+    /// engine without it (before APP-02): GroupPresenter.AuthorIsFriend then asks the author's key,
+    /// never the name.
+    /// </summary>
+    [JsonPropertyName("from_friend")] public bool? FromFriend { get; set; }
     [JsonPropertyName("mine")] public bool Mine { get; set; }
     [JsonPropertyName("text")] public string Text { get; set; } = "";
     [JsonPropertyName("at_ms")] public long AtMs { get; set; }

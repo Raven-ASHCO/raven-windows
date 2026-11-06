@@ -14,8 +14,9 @@ namespace Raven.Windows.Core.Mock;
 /// groups.list with available: false and every other groups.* op with NOT_AVAILABLE_YET, as a
 /// release engine does. A lab mock (<c>labNetwork</c>, the app's --mock-lab) has one demo group,
 /// "Weekend trip", whose admin is Ali; it holds you, Ali, Mina, Rena and Lena, a member who is
-/// not your friend (her name is the label Ali gave her). Your messages carry one receipt per
-/// member: friends in touch confirm within about a second, Mina's copy waits (she is away),
+/// not your friend (her name is the label Ali gave her, so her messages say from_friend: false,
+/// and last_from_friend follows the newest message, as the engine's). Your messages carry one
+/// receipt per member: friends in touch confirm within about a second, Mina's copy waits (she is away),
 /// Rena's goes out and is confirmed later, and Lena's is passed on by Ali (via relay) and
 /// confirmed after that. Each change is a group_changed event; a member's message is a
 /// group_message event (and the unread count goes up). Limits: 16 members, you included (owner
@@ -289,6 +290,7 @@ public sealed partial class MockRaven
             Group = g.Id,
             FromAddress = MyAddress,
             FromName = Loc.Get("you.title"),
+            FromFriend = true,
             Mine = true,
             Text = text,
             AtMs = at,
@@ -313,6 +315,8 @@ public sealed partial class MockRaven
         Group = g.Id,
         FromAddress = from,
         FromName = name,
+        // API.md's from_friend: a name you chose, so a member who is your friend.
+        FromFriend = g.Members.Any(m => m.Address == from && m.Friend),
         Mine = false,
         Text = text,
         AtMs = at,
@@ -394,6 +398,7 @@ public sealed partial class MockRaven
             node["last_ms"] = last.AtMs;
             node["last_text"] = TextSanitizer.SingleLine(last.Text);
             node["last_from"] = last.Mine ? Loc.Get("you.title") : last.FromName;
+            node["last_from_friend"] = last.Mine || last.FromFriend == true;
         }
         return node;
     }
@@ -417,7 +422,7 @@ public sealed partial class MockRaven
 
     private static GroupMessage Clone(GroupMessage m) => new()
     {
-        Id = m.Id, Group = m.Group, FromAddress = m.FromAddress, FromName = m.FromName, Mine = m.Mine, Text = m.Text,
+        Id = m.Id, Group = m.Group, FromAddress = m.FromAddress, FromName = m.FromName, FromFriend = m.FromFriend, Mine = m.Mine, Text = m.Text,
         AtMs = m.AtMs, ViaName = m.ViaName, Delivered = m.Delivered, Total = m.Total,
         Receipts = m.Receipts.Select(r => new GroupReceipt { Address = r.Address, Name = r.Name, State = r.State, Via = r.Via }).ToList(),
     };

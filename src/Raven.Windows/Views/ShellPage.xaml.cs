@@ -983,7 +983,11 @@ public sealed partial class ShellPage : UserControl
             _ = _groupChat.ReloadAsync(fresh);
         }
         if (message is not null && !message.Mine)
-            Toast(Loc.Format("group.incoming", ("name", TextSanitizer.SingleLine(message.FromName)), ("group", groupName)), Tone.Accent);
+        {
+            // An author who is not your friend is named with "not your friend" (API.md, "Groups", Authors).
+            bool friend = GroupPresenter.AuthorIsFriend(message, row?.Members, ContactsByAddress());
+            Toast(Loc.Format("group.incoming", ("name", GroupPresenter.AuthorName(message.FromName, friend)), ("group", groupName)), Tone.Accent);
+        }
     }
 
     private void OnNodeChanged()

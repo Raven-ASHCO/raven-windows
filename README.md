@@ -250,7 +250,8 @@ trusted signature, and there is no code-signing certificate yet.
 - **Groups** (`Mock/MockRaven.Groups.cs`, API.md "Groups"): lab only, as in the engine. A release mock
   answers `groups.list` with `available: false` (no Groups section) and every other `groups.*` op with
   `NOT_AVAILABLE_YET`. `--mock-lab` has one demo group, "Weekend trip": admin Ali, members you, Mina,
-  Rena and Lena (not your friend; her messages are passed on by Ali). Your messages carry one receipt
+  Rena and Lena (not your friend; her messages are passed on by Ali and say `from_friend: false`, and
+  `last_from_friend` follows the newest message, as the engine's). Your messages carry one receipt
   per member: Ali confirms within about a second, Rena a little later, Lena's copy is passed on by Ali
   (`via: relay`) and confirmed after that, Mina's waits (she is away). Four seconds after the first
   look Lena writes once (`group_message`). Create, add, remove, leave, history, send and mark read
@@ -301,6 +302,10 @@ would feel foreign. What changed from the earlier look, and how:
   why / what to do, Stop trying), the toast (announced politely to Narrator) and the "new messages"
   pill. Still one Tab stop for the whole chat (E1).
 - **Group chat** (`Views/GroupChatView.cs`, API.md "Groups"): members' names in their avatar colour,
+  except a member who is not your friend: named by the admin's label, which can be any text, a
+  friend's name too, so the name goes with "not your friend" and name and avatar take one neutral
+  colour, never one from the address, in the chat and in the toast (`GroupPresenter.AuthorIsFriend`:
+  the engine's `from_friend`, else the author's key from the members or your friends, never the name),
   "Passed on by Ali", your messages with the ring that fills as members confirm and "Delivered to 3
   of 5" from the engine's counts, Details with each member's copy; Members (admin: add, remove; a
   member: Leave; the admin never gets Leave), New group (up to 15 friends and you). After leaving or

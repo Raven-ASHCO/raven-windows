@@ -141,4 +141,22 @@ public sealed class CalmStylesTests
         dark.RemoveWhere(k => k.StartsWith("SystemAccentColor", StringComparison.Ordinal));
         CollectionAssert.AreEquivalent(light.ToList(), dark.ToList());
     }
+
+    /// <summary>
+    /// A group author who is not your friend (APP-02): one neutral colour for all, never an avatar
+    /// colour, since a key can be made to land on a friend's colour.
+    /// </summary>
+    [TestMethod]
+    public void NeutralAvatar_TakesNoAvatarColour()
+    {
+        XElement root = XDocument.Load(Path.Combine(Themes, "Raven.xaml")).Root!;
+        foreach (string key in new[] { "RavenAvatarNeutralStyle", "RavenAvatarTextNeutralStyle" })
+        {
+            XElement? style = root.Elements().SingleOrDefault(e => e.Name.LocalName == "Style" && (string?)e.Attribute(X + "Key") == key);
+            Assert.IsNotNull(style, key + " is in Themes/Raven.xaml");
+            string values = string.Join(" ", style.Elements().Select(s => (string?)s.Attribute("Value")));
+            StringAssert.Contains(values, "{ThemeResource Raven", key);
+            Assert.IsFalse(values.Contains("RavenAvatar", StringComparison.Ordinal), key + ": " + values);
+        }
+    }
 }

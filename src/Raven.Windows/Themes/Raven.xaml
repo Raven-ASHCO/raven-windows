@@ -1100,6 +1100,14 @@
     <Style x:Key="RavenAvatarTextYouStyle" TargetType="TextBlock" BasedOn="{StaticResource RavenAvatarTextBaseStyle}">
         <Setter Property="Foreground" Value="{ThemeResource RavenAccentBrush}" />
     </Style>
+    <!-- A group author who is not your friend (named by the admin's label): one neutral colour for
+         all, never one from the address, since a key can be made to land on a friend's colour. -->
+    <Style x:Key="RavenAvatarNeutralStyle" TargetType="Border" BasedOn="{StaticResource RavenAvatarBaseStyle}">
+        <Setter Property="Background" Value="{ThemeResource RavenNeutralSoftBrush}" />
+    </Style>
+    <Style x:Key="RavenAvatarTextNeutralStyle" TargetType="TextBlock" BasedOn="{StaticResource RavenAvatarTextBaseStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource RavenTextSecondaryBrush}" />
+    </Style>
     <Style x:Key="RavenAvatarRingStyle" TargetType="Border">
         <Setter Property="BorderBrush" Value="{ThemeResource RavenSidebarBrush}" />
         <Setter Property="BorderThickness" Value="2" />

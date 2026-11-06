@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -241,6 +242,89 @@ public sealed class GroupsTests
             new[] { new Contact { Address = "a" }, new Contact { Address = "x" }, new Contact { Address = "y", Blocked = true } },
             members);
         CollectionAssert.AreEqual(new[] { "x" }, addable.Select(c => c.Address).ToArray());
+    }
+
+    /// <summary>
+    /// APP-02: a member who is not your friend is named by the admin's label, which can be any
+    /// text, a friend's name too, so whose message it is follows the engine's from_friend, else the
+    /// author's key, never the name.
+    /// </summary>
+    [TestMethod]
+    public void AuthorIsFriend_FollowsTheEngine_ElseTheKey_NeverTheName()
+    {
+        var contacts = new Dictionary<string, Contact>
+        {
+            ["rvn1qbob"] = new Contact { Address = "rvn1qbob", Name = "Bob" },
+            ["rvn1qblocked"] = new Contact { Address = "rvn1qblocked", Name = "Bob", Blocked = true },
+        };
+        // Every author here is named "Bob", the name of a friend.
+        GroupMessage By(string address, bool? friend) => new() { FromAddress = address, FromName = "Bob", FromFriend = friend };
+        GroupMember[] none = Array.Empty<GroupMember>();
+        Assert.IsFalse(GroupPresenter.AuthorIsFriend(By("rvn1qother", false), none, contacts));
+        Assert.IsTrue(GroupPresenter.AuthorIsFriend(By("rvn1qbob", true), none, contacts));
+        Assert.IsFalse(GroupPresenter.AuthorIsFriend(By("rvn1qbob", false), none, contacts), "the engine's word comes first");
+        // An engine without from_friend: the key decides, not the name.
+        Assert.IsFalse(GroupPresenter.AuthorIsFriend(By("rvn1qother", null), none, contacts));
+        Assert.IsTrue(GroupPresenter.AuthorIsFriend(By("rvn1qbob", null), none, contacts));
+        Assert.IsTrue(GroupPresenter.AuthorIsFriend(By("rvn1qbob", null), null, contacts), "members not known yet: your friends");
+        Assert.IsFalse(GroupPresenter.AuthorIsFriend(By("rvn1qblocked", null), none, contacts), "a friend you blocked is no friend in a group");
+        // The members' own flag before your friends list.
+        var members = new[]
+        {
+            new GroupMember { Address = "rvn1qbob", Name = "Bob", Friend = false },
+            new GroupMember { Address = "rvn1qother", Name = "Bob", Friend = false },
+        };
+        Assert.IsFalse(GroupPresenter.AuthorIsFriend(By("rvn1qbob", null), members, contacts));
+        Assert.IsFalse(GroupPresenter.AuthorIsFriend(By("rvn1qother", null), members, contacts));
+        Assert.IsTrue(GroupPresenter.AuthorIsFriend(By("rvn1qbob", null), new[] { new GroupMember { Address = "rvn1qbob", Name = "Bob", Friend = true } },
+            new Dictionary<string, Contact>()));
+        // Yours is yours.
+        Assert.IsTrue(GroupPresenter.AuthorIsFriend(new GroupMessage { Mine = true, FromAddress = MockRaven.MyAddress }, none, contacts));
+    }
+
+    /// <summary>APP-02: the name of someone who is not your friend goes with "not your friend", on one clean line.</summary>
+    [TestMethod]
+    public void AuthorName_MarksSomeoneWhoIsNotYourFriend()
+    {
+        string mark = Loc.Get("group.notFriend");
+        Assert.AreEqual("Ali", GroupPresenter.AuthorName("Ali", friend: true));
+        Assert.AreEqual("Lena \u00B7 " + mark, GroupPresenter.AuthorName("Lena", friend: false));
+        Assert.AreEqual("Ali \u00B7 " + mark, GroupPresenter.AuthorName("Ali\u202E\n", friend: false), "one clean line");
+        Assert.AreEqual(mark, GroupPresenter.AuthorName("  ", friend: false), "the mark alone for a blank name");
+        Assert.AreEqual(mark, GroupPresenter.AuthorName(null, friend: false));
+    }
+
+    /// <summary>from_friend and last_from_friend are optional: an engine before APP-02 sends neither.</summary>
+    [TestMethod]
+    public void FriendFlags_AreOptional()
+    {
+        GroupMessage older = JsonSerializer.Deserialize<GroupMessage>("{\"id\":\"7\",\"from_name\":\"Bob\",\"text\":\"x\"}", RavenJson.Options)!;
+        Assert.IsNull(older.FromFriend, "an engine before APP-02");
+        GroupMessage newer = JsonSerializer.Deserialize<GroupMessage>("{\"id\":\"7\",\"from_name\":\"Bob\",\"from_friend\":false,\"text\":\"x\"}", RavenJson.Options)!;
+        Assert.AreEqual(false, newer.FromFriend);
+        Assert.IsNull(JsonSerializer.Deserialize<Group>("{\"id\":\"ab\",\"last_from\":\"Bob\"}", RavenJson.Options)!.LastFromFriend);
+        Assert.AreEqual(false, JsonSerializer.Deserialize<Group>("{\"id\":\"ab\",\"last_from\":\"Bob\",\"last_from_friend\":false}", RavenJson.Options)!.LastFromFriend);
+    }
+
+    /// <summary>The demo answers from_friend and last_from_friend as the engine does: Lena is not your friend.</summary>
+    [TestMethod]
+    public async Task Lab_SaysWhoseNameItIs()
+    {
+        (MockRaven engine, ManualTimeProvider time) = Lab(demoEvents: true);
+        long after = (await engine.EventsPollAsync(0)).Seq;
+        IReadOnlyList<GroupMessage> history = await engine.GroupsHistoryAsync(MockRaven.DemoGroupId, null, 100);
+        CollectionAssert.AreEqual(new bool?[] { true, false, true }, history.Select(m => m.FromFriend).ToArray(), "Ali, Lena, yours");
+        Assert.AreEqual(true, (await engine.GroupsListAsync()).Groups.Single().LastFromFriend, "yours is the newest");
+        GroupView view = await engine.GroupsGetAsync(MockRaven.DemoGroupId);
+        Assert.IsFalse(GroupPresenter.AuthorIsFriend(history[1], view.Members, new Dictionary<string, Contact>()));
+
+        time.Advance(4500);
+        RavenEvent e = (await engine.EventsPollAsync(after)).Events.Single(x => x.Kind == EventKinds.GroupMessage);
+        Assert.AreEqual(false, e.GroupMessage!.FromFriend, "Lena's new message");
+        Assert.AreEqual(false, (await engine.GroupsListAsync()).Groups.Single().LastFromFriend);
+        GroupSent sent = await engine.GroupsSendAsync(MockRaven.DemoGroupId, "On my way.");
+        Assert.AreEqual(true, sent.Message.FromFriend);
+        Assert.AreEqual(true, (await engine.GroupsListAsync()).Groups.Single().LastFromFriend);
     }
 
     [TestMethod]

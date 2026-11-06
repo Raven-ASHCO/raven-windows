@@ -95,6 +95,12 @@ public sealed class Avatar
     /// <summary>You (the sidebar's You row): the accent's soft tint.</summary>
     public void SetYou(string name) => Apply("RavenAvatarYouStyle", "RavenAvatarTextYouStyle", AvatarRule.Initial(name));
 
+    /// <summary>
+    /// Someone who is not your friend (a group author named by the admin's label): a neutral colour,
+    /// never one from the address, since a key can be made to land on a friend's colour.
+    /// </summary>
+    public void SetNeutral(string name) => Apply("RavenAvatarNeutralStyle", "RavenAvatarTextNeutralStyle", AvatarRule.Initial(name));
+
     private void Apply(string circleStyle, string textStyle, string initial)
     {
         _circle.Style = Ui.Style(circleStyle);
