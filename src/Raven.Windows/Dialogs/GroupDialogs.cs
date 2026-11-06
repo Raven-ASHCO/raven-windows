@@ -225,10 +225,10 @@ internal sealed class GroupMembersDialog : ContentDialog
     {
         var avatar = new Avatar(22, withDot: false);
         string name = GroupPresenter.MemberName(member);
-        avatar.Set(member.Address, name);
+        avatar.SetMember(member, name);
         var tags = new List<string>();
         if (member.Admin) tags.Add(Loc.Get("group.admin"));
-        if (!member.Me && !member.Friend) tags.Add(Loc.Get("group.notFriend"));
+        if (!GroupPresenter.MemberIsFriend(member)) tags.Add(Loc.Get("group.notFriend"));
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(Ui.Text(name, "RavenLabelTextStyle"));
         if (tags.Count > 0) texts.Children.Add(Ui.Text(string.Join(" · ", tags), "RavenMetaTextStyle"));

@@ -11,7 +11,8 @@ using Raven.Windows.Helpers;
 namespace Raven.Windows.Controls;
 
 /// <summary>
-/// One group in the sidebar (Calm): up to three members' avatars stacked, the group's name, "5
+/// One group in the sidebar (Calm): up to three members' avatars stacked (a member who is not your
+/// friend in a neutral colour, never one from the address: Avatar.SetMember), the group's name, "5
 /// members · 3 in touch now" (or that you left or were removed) and the unread badge. Its tag is
 /// "group:" + the group's id.
 /// </summary>
@@ -88,7 +89,8 @@ public sealed class GroupRow
     private void RenderStack()
     {
         List<GroupMember> shown = (Members ?? new List<GroupMember>()).Where(m => !m.Me).Take(3).ToList();
-        string key = string.Join("|", shown.Select(m => m.Address + m.Name)) + "|" + Group.Name;
+        // A member who becomes or stops being your friend is drawn again (neutral or the address colour).
+        string key = string.Join("|", shown.Select(m => m.Address + m.Name + (GroupPresenter.MemberIsFriend(m) ? "+" : "-"))) + "|" + Group.Name;
         if (key == _stackKey) return;
         _stackKey = key;
         _stack.Children.Clear();
@@ -104,7 +106,7 @@ public sealed class GroupRow
         for (int i = 0; i < shown.Count; i++)
         {
             var avatar = new Avatar(21, withDot: false);
-            avatar.Set(shown[i].Address, GroupPresenter.MemberName(shown[i]));
+            avatar.SetMember(shown[i], GroupPresenter.MemberName(shown[i]));
             var ring = new Border
             {
                 Style = Ui.Style("RavenAvatarRingStyle"),

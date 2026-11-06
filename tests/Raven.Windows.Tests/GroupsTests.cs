@@ -294,6 +294,68 @@ public sealed class GroupsTests
         Assert.AreEqual(mark, GroupPresenter.AuthorName(null, friend: false));
     }
 
+    /// <summary>
+    /// APP-02: Details of your message names each member by key, never by the label (API.md,
+    /// "Groups", Authors): a member who is not your friend (one labelled like a friend, someone no
+    /// longer in the group, a friend you blocked) is named with "not your friend" beside a neutral
+    /// avatar, also before the group's members are known.
+    /// </summary>
+    [TestMethod]
+    public void ReceiptNames_MarkAMemberWhoIsNotYourFriend_ByKey()
+    {
+        var contacts = new Dictionary<string, Contact>
+        {
+            ["rvn1qali"] = new Contact { Address = "rvn1qali", Name = "Ali" },
+            ["rvn1qblocked"] = new Contact { Address = "rvn1qblocked", Name = "Bob", Blocked = true },
+        };
+        var members = new[]
+        {
+            new GroupMember { Address = "rvn1qali", Name = "Ali", Friend = true },
+            new GroupMember { Address = "rvn1qnoor", Name = "Ali", Friend = false },
+            new GroupMember { Address = "rvn1qblocked", Name = "Bob", Friend = false },
+        };
+        GroupReceipt To(string address, string name) => new() { Address = address, Name = name, State = GroupReceiptStates.Delivered };
+        var mine = new GroupMessage
+        {
+            Mine = true,
+            Receipts = { To("rvn1qali", "Ali"), To("rvn1qnoor", "Ali"), To("rvn1qgone", "Sara"), To("rvn1qblocked", "Bob") },
+        };
+        string mark = Loc.Get("group.notFriend");
+        var want = new[] { ("Ali", true), ("Ali \u00B7 " + mark, false), ("Sara \u00B7 " + mark, false), ("Bob \u00B7 " + mark, false) };
+        CollectionAssert.AreEqual(want, GroupPresenter.ReceiptNames(mine, members, contacts).ToArray());
+        // Before groups.get answers: your friends you have not blocked.
+        CollectionAssert.AreEqual(want, GroupPresenter.ReceiptNames(mine, null, contacts).ToArray(), "members not known yet");
+        CollectionAssert.AreEqual(want, GroupPresenter.ReceiptNames(mine, Array.Empty<GroupMember>(), contacts).ToArray(), "no members yet");
+        Assert.AreEqual(0, GroupPresenter.ReceiptNames(new GroupMessage { Mine = true }, members, contacts).Count);
+    }
+
+    /// <summary>
+    /// APP-02: the stacked avatars of a group's members (the sidebar row, the chat header) and
+    /// Members take a neutral colour for a member who is not your friend: by the members' own
+    /// flag, never by the name.
+    /// </summary>
+    [TestMethod]
+    public void MemberIsFriend_FollowsTheMembersFlag_NeverTheName()
+    {
+        Assert.IsTrue(GroupPresenter.MemberIsFriend(new GroupMember { Address = "rvn1qali", Name = "Ali", Friend = true }));
+        Assert.IsFalse(GroupPresenter.MemberIsFriend(new GroupMember { Address = "rvn1qnoor", Name = "Ali", Friend = false }), "labelled like a friend");
+        Assert.IsTrue(GroupPresenter.MemberIsFriend(new GroupMember { Address = MockRaven.MyAddress, Name = "You", Me = true }), "you");
+    }
+
+    /// <summary>APP-02: Details of your demo message and the stacked member avatars mark Lena, the member who is not your friend.</summary>
+    [TestMethod]
+    public async Task Lab_DetailsAndTheStack_MarkLena()
+    {
+        (MockRaven engine, _) = Lab();
+        GroupView view = await engine.GroupsGetAsync(MockRaven.DemoGroupId);
+        IReadOnlyDictionary<string, Contact> contacts = (await engine.ContactsListAsync()).ToDictionary(c => c.Address, StringComparer.Ordinal);
+        GroupMessage mine = (await engine.GroupsHistoryAsync(MockRaven.DemoGroupId, null, 100)).Single(m => m.Mine);
+        string mark = Loc.Get("group.notFriend");
+        CollectionAssert.AreEqual(new[] { "Ali", "Mina", "Rena", "Lena \u00B7 " + mark },
+            GroupPresenter.ReceiptNames(mine, view.Members, contacts).Select(n => n.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "Lena" }, view.Members.Where(m => !GroupPresenter.MemberIsFriend(m)).Select(m => m.Name).ToArray());
+    }
+
     /// <summary>from_friend and last_from_friend are optional: an engine before APP-02 sends neither.</summary>
     [TestMethod]
     public void FriendFlags_AreOptional()

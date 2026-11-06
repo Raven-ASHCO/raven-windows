@@ -307,9 +307,13 @@ would feel foreign. What changed from the earlier look, and how:
   colour, never one from the address, in the chat and in the toast (`GroupPresenter.AuthorIsFriend`:
   the engine's `from_friend`, else the author's key from the members or your friends, never the name),
   "Passed on by Ali", your messages with the ring that fills as members confirm and "Delivered to 3
-  of 5" from the engine's counts, Details with each member's copy; Members (admin: add, remove; a
-  member: Leave; the admin never gets Leave), New group (up to 15 friends and you). After leaving or
-  removal the history stays and the composer says so.
+  of 5" from the engine's counts, Details with each member's copy (a member who is not your friend
+  named with "not your friend" beside a neutral avatar, by key: `GroupPresenter.ReceiptNames`);
+  Members (admin: add, remove; a member: Leave; the admin never gets Leave), New group (up to 15
+  friends and you). The stacked member avatars of the sidebar row and the header, and Members, draw
+  a member who is not your friend in the neutral colour too (`Avatar.SetMember`,
+  `GroupPresenter.MemberIsFriend`). After leaving or removal the history stays and the composer says
+  so.
 - **Settings:** seven sections with the gliding selection and sections that slide in the direction of
   travel; Lock (the sheet whose shackle closes, then the locked window that fades in and shakes on a
   wrong passphrase) and Updates moved here from the Security page, which keeps the notices. The theme

@@ -50,9 +50,45 @@ public static class GroupPresenter
     {
         if (message.Mine) return true;
         if (message.FromFriend is bool friend) return friend;
-        GroupMember? member = members?.FirstOrDefault(m => m.Address == message.FromAddress);
-        if (member is not null) return member.Friend || member.Me;
-        return contacts.TryGetValue(message.FromAddress, out Contact? contact) && !contact.Blocked;
+        return KeyIsFriend(message.FromAddress, members, contacts);
+    }
+
+    /// <summary>
+    /// Whether a member of the group's list is named as a friend: you, or one of your friends
+    /// (groups.get's friend). A member who is not is named by the admin's label: "not your friend"
+    /// goes with the name, and the avatar takes a neutral colour (the stacked avatars of the sidebar
+    /// row and the chat header, and Members, too), never one from the address.
+    /// </summary>
+    public static bool MemberIsFriend(GroupMember member) => member.Friend || member.Me;
+
+    /// <summary>
+    /// Each member's name in Details of your message (its receipts, in their order), and whether
+    /// that member is your friend (API.md, "Groups", Authors: a receipts name is the admin's label
+    /// for a member who is not your friend, so it goes with "not your friend" too, beside a neutral
+    /// avatar). By the member's key (KeyIsFriend), never by the name.
+    /// </summary>
+    public static IReadOnlyList<(string Name, bool Friend)> ReceiptNames(GroupMessage message, IEnumerable<GroupMember>? members, IReadOnlyDictionary<string, Contact> contacts)
+    {
+        var names = new List<(string, bool)>(message.Receipts.Count);
+        foreach (GroupReceipt r in message.Receipts)
+        {
+            bool friend = KeyIsFriend(r.Address, members, contacts);
+            names.Add((AuthorName(r.Name, friend), friend));
+        }
+        return names;
+    }
+
+    /// <summary>
+    /// Whether the member with this address is named as a friend, by key only: the group's members
+    /// (groups.get; null while not known) say so (MemberIsFriend), and someone not in that list (no
+    /// longer in the group, or the list not loaded yet) counts only with the address of a friend you
+    /// have not blocked.
+    /// </summary>
+    private static bool KeyIsFriend(string address, IEnumerable<GroupMember>? members, IReadOnlyDictionary<string, Contact> contacts)
+    {
+        GroupMember? member = members?.FirstOrDefault(m => m.Address == address);
+        if (member is not null) return MemberIsFriend(member);
+        return contacts.TryGetValue(address, out Contact? contact) && !contact.Blocked;
     }
 
     /// <summary>

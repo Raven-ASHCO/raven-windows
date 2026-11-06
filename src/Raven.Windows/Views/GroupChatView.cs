@@ -406,7 +406,7 @@ public sealed class GroupChatView : UserControl
         for (int i = 0; i < shown.Count; i++)
         {
             var avatar = new Avatar(22, withDot: false);
-            avatar.Set(shown[i].Address, GroupPresenter.MemberName(shown[i]));
+            avatar.SetMember(shown[i], GroupPresenter.MemberName(shown[i]));
             var ring = new Border
             {
                 Style = Ui.Style("RavenAvatarRingStyle"),
@@ -425,13 +425,14 @@ public sealed class GroupChatView : UserControl
     private GroupBubble AddOrUpdate(GroupMessage message, bool receiptsChanged)
     {
         bool friend = AuthorIsFriend(message);
+        IReadOnlyList<(string Name, bool Friend)> receipts = ReceiptNames(message);
         if (_bubbles.TryGetValue(message.Id, out GroupBubble? existing))
         {
-            existing.Update(message, friend, _open.Contains(message.Id), receiptsChanged);
+            existing.Update(message, friend, receipts, _open.Contains(message.Id), receiptsChanged);
             return existing;
         }
         var bubble = new GroupBubble(message, _bubbleMaxWidth, id => ToggleDetails(id));
-        bubble.Update(message, friend, _open.Contains(message.Id), animate: false);
+        bubble.Update(message, friend, receipts, _open.Contains(message.Id), animate: false);
         _bubbles[message.Id] = bubble;
         if (_lastAtMs is not long last || RelativeTime.DifferentDays(last, message.AtMs))
             _messages.Children.Add(DayLine(message.AtMs));
@@ -443,11 +444,14 @@ public sealed class GroupChatView : UserControl
     private void ToggleDetails(string id)
     {
         if (!_open.Remove(id)) _open.Add(id);
-        if (_bubbles.TryGetValue(id, out GroupBubble? bubble)) bubble.Update(bubble.Message, AuthorIsFriend(bubble.Message), _open.Contains(id), animate: false);
+        if (_bubbles.TryGetValue(id, out GroupBubble? bubble)) bubble.Update(bubble.Message, AuthorIsFriend(bubble.Message), ReceiptNames(bubble.Message), _open.Contains(id), animate: false);
     }
 
     /// <summary>Whose name a member's message carries: the engine's from_friend, else the author's key (GroupPresenter.AuthorIsFriend).</summary>
     private bool AuthorIsFriend(GroupMessage message) => GroupPresenter.AuthorIsFriend(message, _members, _contacts);
+
+    /// <summary>Each member in Details of a message of yours, by key: the name, marked for a member who is not your friend (GroupPresenter.ReceiptNames).</summary>
+    private IReadOnlyList<(string Name, bool Friend)> ReceiptNames(GroupMessage message) => GroupPresenter.ReceiptNames(message, _members, _contacts);
 
     private static UIElement DayLine(long atMs)
     {
@@ -567,7 +571,8 @@ public sealed class GroupChatView : UserControl
     /// <summary>
     /// A group message: the author's name and avatar (members' messages), or the ring and receipts
     /// (yours). An author who is not your friend is named with "not your friend", name and avatar in
-    /// a neutral colour, never the colour from the address.
+    /// a neutral colour, never the colour from the address; so is a member in Details who is not
+    /// your friend (GroupPresenter.ReceiptNames).
     /// </summary>
     private sealed class GroupBubble
     {
@@ -654,9 +659,10 @@ public sealed class GroupChatView : UserControl
         public CompositeTransform LiftTransform { get; } = new();
 
         /// <param name="friend">A member's message: its author is named as a friend (GroupPresenter.AuthorIsFriend).</param>
+        /// <param name="receipts">A message of yours: each receipt's member as Details names it, in the receipts' order (GroupPresenter.ReceiptNames).</param>
         /// <param name="open">The receipts list shows (Details).</param>
         /// <param name="animate">A receipt just came: the arc that turned green fades in.</param>
-        public void Update(GroupMessage message, bool friend, bool open, bool animate)
+        public void Update(GroupMessage message, bool friend, IReadOnlyList<(string Name, bool Friend)> receipts, bool open, bool animate)
         {
             Message = message;
             Body.Text = message.Text;
@@ -684,23 +690,27 @@ public sealed class GroupChatView : UserControl
             AutomationProperties.SetName(_disclosure, Loc.Get(open ? "common.hide" : "message.details") + ", " + GroupPresenter.AccessibleTick(message));
             AutomationProperties.SetName(Root, message.Text + ", " + GroupPresenter.AccessibleTick(message));
             _receipts.Visibility = open && message.Receipts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (open) RenderReceipts(message);
+            if (open) RenderReceipts(message, receipts);
         }
 
-        private void RenderReceipts(GroupMessage message)
+        /// <param name="names">Each receipt's member as Details names it (GroupPresenter.ReceiptNames); a member left out is no friend.</param>
+        private void RenderReceipts(GroupMessage message, IReadOnlyList<(string Name, bool Friend)> names)
         {
             _receiptGrid.Children.Clear();
             _receiptGrid.RowDefinitions.Clear();
             for (int i = 0; i < message.Receipts.Count; i++)
             {
                 GroupReceipt r = message.Receipts[i];
+                bool friend = i < names.Count && names[i].Friend;
+                string shown = i < names.Count ? names[i].Name : GroupPresenter.AuthorName(r.Name, friend: false);
                 _receiptGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 var who = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
                 var avatar = new Avatar(22, withDot: false);
                 string name = TextSanitizer.SingleLine(r.Name);
-                avatar.Set(r.Address, name);
+                if (friend) avatar.Set(r.Address, name);
+                else avatar.SetNeutral(name);
                 who.Children.Add(avatar.Root);
-                TextBlock nameText = Ui.Text(name, "RavenMetaStrongTextStyle");
+                TextBlock nameText = Ui.Text(shown, "RavenMetaStrongTextStyle");
                 nameText.FontSize = 12;
                 who.Children.Add(nameText);
                 var state = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
@@ -728,7 +738,7 @@ public sealed class GroupChatView : UserControl
                     chip.SetText(PathFamily.Friend, via, via);
                     state.Children.Add(chip.Root);
                 }
-                AutomationProperties.SetName(who, name + ": " + text + (GroupPresenter.ViaMember(r) is string v ? ", " + v : string.Empty));
+                AutomationProperties.SetName(who, shown + ": " + text + (GroupPresenter.ViaMember(r) is string v ? ", " + v : string.Empty));
                 Grid.SetRow(who, i);
                 Grid.SetRow(state, i);
                 Grid.SetColumn(state, 1);

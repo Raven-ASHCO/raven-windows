@@ -101,6 +101,16 @@ public sealed class Avatar
     /// </summary>
     public void SetNeutral(string name) => Apply("RavenAvatarNeutralStyle", "RavenAvatarTextNeutralStyle", AvatarRule.Initial(name));
 
+    /// <summary>
+    /// A group member (the stacked avatars, Members): a friend's colour from the address, a member
+    /// who is not your friend neutral (GroupPresenter.MemberIsFriend), never by the name.
+    /// </summary>
+    public void SetMember(GroupMember member, string name)
+    {
+        if (GroupPresenter.MemberIsFriend(member)) Set(member.Address, name);
+        else SetNeutral(name);
+    }
+
     private void Apply(string circleStyle, string textStyle, string initial)
     {
         _circle.Style = Ui.Style(circleStyle);
