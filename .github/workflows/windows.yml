@@ -1,7 +1,7 @@
 # Raven for Windows (WinUI 3): build Raven's engine (core/node/crates/raven-client, from the
-# raven-core submodule at core/) and the background program (raven-node), build the app with
-# them, run the unit tests and the engine tests (EngineTests: the real raven_client.dll on a
-# throwaway profile).
+# raven-core submodule at core/), the background program (raven-node) and its Tor helper
+# (raven-tor-helper, raven-node's `tor` feature), build the app with them, run the unit tests and
+# the engine tests (EngineTests: the real raven_client.dll on a throwaway profile).
 # The submodule is fetched with RAVEN_CORE_TOKEN (a read-only token for raven-core) when that
 # secret exists, else with the workflow's own token (enough once raven-core is public).
 # The app uses the engine in every build; MockRaven exists only in Debug builds and only runs
@@ -69,17 +69,18 @@ jobs:
           workspaces: core/node
           prefix-key: desktop-windows-engine
 
-      # Release: raven_client.dll and raven-node.exe for the app (Raven.Windows.csproj copies
-      # them next to Raven.exe). Debug: raven_client.dll for EngineTests, because only debug
-      # engine builds accept the file-backed secret stores the tests use.
-      - name: Build the engine and raven-node
+      # Release: raven_client.dll, raven-node.exe and raven-tor-helper.exe for the app
+      # (Raven.Windows.csproj copies them next to Raven.exe; raven-node starts the helper only
+      # from its own folder, and `tor` builds it). Debug: raven_client.dll for EngineTests,
+      # because only debug engine builds accept the file-backed secret stores the tests use.
+      - name: Build the engine, raven-node and its Tor helper
         shell: bash
         working-directory: core/node
         run: |
           set -euo pipefail
-          cargo build --locked --release -p raven-client -p raven-node
+          cargo build --locked --release -p raven-client -p raven-node --features raven-node/tor
           cargo build --locked -p raven-client
-          ls -l target/release/raven_client.dll target/release/raven-node.exe target/debug/raven_client.dll
+          ls -l target/release/raven_client.dll target/release/raven-node.exe target/release/raven-tor-helper.exe target/debug/raven_client.dll
 
       # The library the app ships, on its own: app.info and profile.state of an empty profile
       # (the platform secret store, DPAPI, on a throwaway folder; nothing is created), then the
@@ -151,7 +152,7 @@ jobs:
           $exe = Get-ChildItem -Recurse -File -Path src/Raven.Windows/bin/x64/Release -Filter Raven.exe | Select-Object -First 1
           if ($null -eq $exe) { throw "Raven.exe not found under src/Raven.Windows/bin/x64/Release" }
           $out = $exe.DirectoryName
-          foreach ($f in @("raven_client.dll", "raven-node.exe", "Raven.Windows.Core.dll")) {
+          foreach ($f in @("raven_client.dll", "raven-node.exe", "raven-tor-helper.exe", "Raven.Windows.Core.dll")) {
             if (-not (Test-Path (Join-Path $out $f))) { throw "$f is missing next to Raven.exe ($out)" }
             "ok $f next to $($exe.FullName)"
           }

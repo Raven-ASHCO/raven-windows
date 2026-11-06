@@ -48,7 +48,7 @@ git submodule update --init
 | `tools/package/` | `install.ps1` and `uninstall.ps1`, the per-user install and removal that go into the zip |
 | `INSTALL-Windows.md` | The install guide for people who never installed an unsigned app (also in the zip) |
 | `.github/workflows/package.yml` | Builds the package on GitHub's Windows runner (run by hand, or on a `v*` tag) and keeps the zip and the `.sha256` as an artifact |
-| `tests/Raven.Windows.Tests/` | MSTest: the real engine (`EngineTests`: `raven_client.dll` on a throwaway profile, incl. the Network, Check and Security view models), the engine wrapper without its library, MockRaven (incl. the privacy operations, error texts and the network ops in release and lab mode), the Network screens' view models (`NetworkViewModelTests`, `NetworkScreensTests`: every way state, consent, restart, NOT_AVAILABLE_YET / CONSENT_NEEDED, Lock v2, routes), path chips and network presenters, verify words and old code (match / typo / mismatch, groups of four, the old-code intro), string keys, sanitiser, envelope, background engine, app id, theme tokens, presenters and time phrases, the tray menu and breathing, the page of open source licences (`LicencePageTests`) and the licence files the package carries (`LicencesTests`) |
+| `tests/Raven.Windows.Tests/` | MSTest: the real engine (`EngineTests`: `raven_client.dll` on a throwaway profile, incl. the Network, Check and Security view models), the engine wrapper without its library, MockRaven (incl. the privacy operations, error texts and the network ops in release and lab mode), the Network screens' view models (`NetworkViewModelTests`, `NetworkScreensTests`: every way state, consent, restart, NOT_AVAILABLE_YET / CONSENT_NEEDED, Lock v2, routes), path chips and network presenters, verify words and old code (match / typo / mismatch, groups of four, the old-code intro), string keys, sanitiser, envelope, background engine, app id, the files next to Raven.exe (`PackagingTests`), theme tokens, presenters and time phrases, the tray menu and breathing, the page of open source licences (`LicencePageTests`) and the licence files the package carries (`LicencesTests`) |
 
 ## Build and run (Windows 10 1809+ / Windows 11)
 
@@ -59,8 +59,8 @@ Raven's engine comes from `core/node/` (Rust 1.98, MSVC; see `core/node/crates/r
 
 ```powershell
 cd core\node
-cargo build --release -p raven-client -p raven-node   # raven_client.dll + raven-node.exe for the app
-cargo build -p raven-client                           # debug raven_client.dll for the engine tests
+cargo build --release -p raven-client -p raven-node --features raven-node/tor   # raven_client.dll, raven-node.exe, raven-tor-helper.exe for the app
+cargo build -p raven-client                                                     # debug raven_client.dll for the engine tests
 cd ..\..
 dotnet build Raven.Windows.sln -c Debug -p:Platform=x64
 $app = ".\src\Raven.Windows\bin\x64\Debug\net8.0-windows10.0.19041.0\win-x64\Raven.exe"
@@ -73,14 +73,16 @@ dotnet test tests\Raven.Windows.Tests\Raven.Windows.Tests.csproj
 ```
 
 - **The engine next to Raven.exe.** `Raven.Windows.csproj` copies `raven_client.dll`, `raven-node.exe` and
-  `raven-tor-helper.exe` (Tor; built only with `--features raven-node/tor`) from
-  `core\node\target\release\` (ARM64: `core\node\target\aarch64-pc-windows-msvc\release\`, x86:
-  `core\node\target\i686-pc-windows-msvc\release\`; another folder: `-p:RavenEngineDir=<folder>\`) when they
-  exist. `RavenClientEngine` loads the library only from its own folder and the safe system folders (never
-  the current directory or PATH); without it, or with one of another architecture, every call answers
-  `NOT_INITIALIZED` and the app opens on its error screen. The engine starts `raven-node.exe` from next to
-  `Raven.exe` (or `RAVEN_NODE_BIN`) when the app needs the background program, and raven-node starts
-  `raven-tor-helper.exe` from its own folder, so the three stay together. The engine uses the CLI's
+  `raven-tor-helper.exe` (Tor in its own process, built only by raven-node's `tor` feature,
+  `--features raven-node/tor`) from `core\node\target\release\` (ARM64:
+  `core\node\target\aarch64-pc-windows-msvc\release\`, x86: `core\node\target\i686-pc-windows-msvc\release\`;
+  another folder: `-p:RavenEngineDir=<folder>\`) when they exist, to the build output and to a publish alike
+  (`PackagingTests`). `RavenClientEngine` loads the library only from its own folder and the safe system
+  folders (never the current directory or PATH); without it, or with one of another architecture, every
+  call answers `NOT_INITIALIZED` and the app opens on its error screen. The engine starts `raven-node.exe`
+  from next to `Raven.exe` (or `RAVEN_NODE_BIN`) when the app needs the background program, and raven-node
+  starts `raven-tor-helper.exe` only from its own folder, so the three stay together (without the helper
+  raven-node says Tor is not built in this raven). The engine uses the CLI's
   profile, so the app, `raven` and `ash` share one identity and one friends list; a run without
   `RAVEN_DATA_DIR` opens your real profile, exactly as the CLI does.
 - **Engine tests.** `EngineTests` call the real `raven_client.dll` with a throwaway profile
@@ -497,8 +499,9 @@ would feel foreign. What changed from the earlier look, and how:
   launching `raven-node.exe` from next to `Raven.exe`, sending, and the Release engine with the platform
   stores were not run by hand. CI runs the engine tests (debug library, file-backed stores) and a smoke of
   the Release library (`app.info`, `profile.state`, `BAD_REQUEST`, and its refusal of the file-backed
-  test stores). A plain `cargo build` links `raven_client.dll` and `raven-node.exe` against the MSVC C
-  runtime DLLs (`vcruntime140.dll`); the package (`tools/make-release.ps1`) links it statically.
+  test stores). A plain `cargo build` links `raven_client.dll`, `raven-node.exe` and
+  `raven-tor-helper.exe` against the MSVC C runtime DLLs (`vcruntime140.dll`); the package
+  (`tools/make-release.ps1`) links them statically.
 - The reload after an `events.poll` `reset` (the engine dropped events from its bounded buffer:
   `RavenSession.Resynced`, then `ShellPage` reads the node status, the friends and the open chat again)
   has not run; nothing in the tests makes the engine drop events.

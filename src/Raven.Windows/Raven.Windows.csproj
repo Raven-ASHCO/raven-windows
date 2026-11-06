@@ -51,9 +51,9 @@
   <!--
     Raven's engine next to Raven.exe: raven_client.dll (the app calls it, RavenClientEngine),
     raven-node.exe (the background program the engine starts: RAVEN_NODE_BIN when set, else the
-    one next to Raven.exe) and raven-tor-helper.exe (Tor, which raven-node starts from its own
-    folder; built only with the raven-node/tor feature), from a release build of the crates
-    raven-client and raven-node in core/node/ (x64: core\node\target\release; ARM64 and x86: the
+    one next to Raven.exe) and raven-tor-helper.exe (Tor in its own process; raven-node starts it
+    only from its own folder), from a release build of the crates raven-client and raven-node with
+    raven-node's `tor` feature in core/node/ (x64: core\node\target\release; ARM64 and x86: the
     release folder of that Rust target), each copied when present. Without them the app still
     builds and opens on "this build doesn't include its engine". Another folder:
     -p:RavenEngineDir=<folder>\ (tools/make-release.ps1 uses that).
