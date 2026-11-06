@@ -285,6 +285,7 @@ public sealed class CardMade
 {
     [JsonPropertyName("card")] public string Card { get; set; } = "";
     [JsonPropertyName("invite")] public string Invite { get; set; } = "";
+    /// <summary>The network address put in the card: only when asked for, and the app never asks (RavenApi.CardMakeAsync).</summary>
     [JsonPropertyName("address_included")] public string? AddressIncluded { get; set; }
 }
 

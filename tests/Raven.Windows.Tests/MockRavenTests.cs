@@ -226,6 +226,32 @@ public sealed class MockRavenTests
         Assert.AreEqual(4, (await engine.ContactsListAsync()).Count);
     }
 
+    /// <summary>
+    /// A card is shared in plain text (owner decision 2026-11-06): the card Add a friend shows
+    /// holds your key and your Tor address only, also while Raven receives on the network and the
+    /// engine would put the address in if asked, and card.make is asked without it.
+    /// </summary>
+    [TestMethod]
+    public async Task Card_NeverHoldsTheNetworkAddress()
+    {
+        (MockRaven mock, _) = Ready(demo: false);
+        JsonObject would = await mock.CallAsync(RavenOps.CardMake, new JsonObject { ["include_address"] = true });
+        Assert.IsNotNull((string?)would["address_included"], "the engine has an address it could put in");
+
+        var engine = new RecordingEngine(mock);
+        CardMade card = await engine.CardMakeAsync();
+        Assert.IsNull(card.AddressIncluded);
+        Assert.IsFalse(card.Card.Contains("lan=", StringComparison.Ordinal), card.Card);
+        Assert.IsFalse(card.Card.Contains(MockRaven.DemoLanAddress, StringComparison.Ordinal), card.Card);
+        Assert.IsFalse(card.Invite.Contains('@'), card.Invite);
+        JsonObject asked = engine.ArgsOf(RavenOps.CardMake).Single();
+        Assert.IsFalse((bool)asked["include_address"]!, "card.make is asked with include_address false");
+
+        Me me = await engine.IdentityMeAsync();
+        Assert.AreEqual(me.Card, card.Card);
+        Assert.AreEqual(me.Invite, card.Invite);
+    }
+
     [TestMethod]
     public async Task Cards_InternetRoutesAreLeftOutWithANote_InRelease_AndReadInTheLab()
     {

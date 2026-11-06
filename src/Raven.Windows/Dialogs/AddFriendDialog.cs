@@ -14,8 +14,9 @@ namespace Raven.Windows.Dialogs;
 
 /// <summary>
 /// Add a friend, with the step strip "Share yours · Paste theirs · Check words".
-/// 1. Share: your invite (public information only) with Copy and an opt-in to include
-///    your network address.
+/// 1. Share: your invite (public information only) with Copy. It never holds the network
+///    address of this computer: it is shared in plain text, and friends you verified learn
+///    where to reach you inside your encrypted link.
 /// 2. Paste: your friend's invite or card; once Raven reads it the box collapses to a
 ///    one-line summary (click it to edit), with a line when the engine left the card's
 ///    internet or peer-to-peer routes out (card.parse "note"). Then the name you want to use.
@@ -38,7 +39,6 @@ public sealed class AddFriendDialog : ContentDialog
     // 1. Share
     private readonly StackPanel _sharePanel = new() { Spacing = 10 };
     private readonly TextBlock _inviteText;
-    private readonly CheckBox _includeAddress = new();
     private readonly Button _copyButton = new();
 
     // 2. Paste
@@ -86,10 +86,6 @@ public sealed class AddFriendDialog : ContentDialog
         _copyButton.Content = Loc.Get("add.share.copy");
         _copyButton.Click += (_, _) => CopyInvite();
         _sharePanel.Children.Add(_copyButton);
-        _includeAddress.Visibility = Visibility.Collapsed;
-        _includeAddress.Checked += (_, _) => _ = LoadCardAsync(includeAddress: true);
-        _includeAddress.Unchecked += (_, _) => _ = LoadCardAsync(includeAddress: false);
-        _sharePanel.Children.Add(_includeAddress);
         _sharePanel.Children.Add(Ui.Text(Loc.Get("add.share.public"), "RavenSecondaryTextStyle"));
 
         // 2. Paste theirs
@@ -161,7 +157,7 @@ public sealed class AddFriendDialog : ContentDialog
         DefaultButton = ContentDialogButton.Primary;
         PrimaryButtonClick += OnPrimaryClick;
         SecondaryButtonClick += OnSecondaryClick;
-        Opened += (_, _) => _ = LoadCardAsync(includeAddress: false);
+        Opened += (_, _) => _ = LoadCardAsync();
 
         ShowStep(Step.Share);
     }
@@ -246,34 +242,25 @@ public sealed class AddFriendDialog : ContentDialog
 
     // ------------------------------------------------------------------ 1. share
 
-    private async Task LoadCardAsync(bool includeAddress)
+    /// <summary>
+    /// Your invite as the engine makes it. It never holds the network address of this computer
+    /// (card.make is asked without it, RavenApi.CardMakeAsync): friends you verified learn where to
+    /// reach you inside your encrypted link.
+    /// </summary>
+    private async Task LoadCardAsync()
     {
         try
         {
-            CardMade card = await _session.Engine.CardMakeAsync(includeAddress);
+            CardMade card = await _session.Engine.CardMakeAsync();
             _invite = card.Invite;
             _inviteText.Text = card.Invite;
             _copyButton.Content = Loc.Get("add.share.copy");
-
-            string? addr = card.AddressIncluded ?? NodeAddress();
-            if (addr is not null)
-            {
-                _includeAddress.Content = Loc.Format("add.share.includeAddress", ("addr", addr));
-                _includeAddress.Visibility = Visibility.Visible;
-            }
             _errorBar.IsOpen = false;
         }
         catch (Exception ex)
         {
             Ui.ShowError(_errorBar, ex);
         }
-    }
-
-    private string? NodeAddress()
-    {
-        NodeStatus? node = _session.Node;
-        if (node is null || string.IsNullOrEmpty(node.Address) || node.ListeningPort is null || node.IsLocalOnly) return null;
-        return node.Address + ":" + node.ListeningPort;
     }
 
     private void CopyInvite()

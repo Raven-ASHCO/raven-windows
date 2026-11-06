@@ -527,8 +527,11 @@ would feel foreign. What changed from the earlier look, and how:
 ## Open issues
 
 - Calm items left out because the engine doesn't report or keep them (honest states only): "Start
-  Raven when I log in" (General), "Lock Raven when this app is idle" (Lock) and "Share my network
-  address in my invite" (Privacy; the invite asks each time). They come with engine support.
+  Raven when I log in" (General) and "Lock Raven when this app is idle" (Lock). They come with
+  engine support. "Share my network address in my invite" (Privacy) is left out for good, and Add a
+  friend has no switch for it either (owner decision 2026-11-06): what you share is copied around in
+  plain text, so `card.make` is always asked with `include_address: false`, and friends you verified
+  learn where to reach you inside your encrypted link.
 - The theme and "Show technical details" live in `%LOCALAPPDATA%\Raven\desktop-ui.json` (this app
   only); the macOS and Linux apps keep theirs their own way.
 - A few rows still use WinUI's `ToggleSwitch` (carry for friends, hide IP, the help flags, dialogs):

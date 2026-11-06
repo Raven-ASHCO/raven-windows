@@ -448,6 +448,10 @@ public sealed partial class MockRaven : IRavenEngine
 
     private JsonNode CardMake(bool includeAddress) => ToNode(MakeCard(includeAddress));
 
+    /// <summary>
+    /// Your card and invite. As the engine, card.make puts the network address in only when asked,
+    /// and the app never asks (a card is shared in plain text).
+    /// </summary>
     private CardMade MakeCard(bool includeAddress)
     {
         bool canInclude = includeAddress && _node.Running && !string.IsNullOrEmpty(_node.Listening) && !_node.IsLocalOnly;

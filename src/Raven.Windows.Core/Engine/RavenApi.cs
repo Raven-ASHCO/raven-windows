@@ -49,8 +49,13 @@ public static class RavenApi
 
     // ---- cards ----------------------------------------------------------------------
 
-    public static Task<CardMade> CardMakeAsync(this IRavenEngine e, bool includeAddress, CancellationToken ct = default)
-        => e.CallAsync<CardMade>(RavenOps.CardMake, new JsonObject { ["include_address"] = includeAddress }, ct);
+    /// <summary>
+    /// Your card: your key and your Tor address, never the network address of this computer. A
+    /// card is shared in plain text, so include_address is always false, whatever an engine's
+    /// default: friends you verified learn where to reach you inside your encrypted link.
+    /// </summary>
+    public static Task<CardMade> CardMakeAsync(this IRavenEngine e, CancellationToken ct = default)
+        => e.CallAsync<CardMade>(RavenOps.CardMake, new JsonObject { ["include_address"] = false }, ct);
 
     /// <summary>Reads a friend's invite or card. Never returns the friend's security words.</summary>
     public static Task<CardParsed> CardParseAsync(this IRavenEngine e, string text, CancellationToken ct = default)

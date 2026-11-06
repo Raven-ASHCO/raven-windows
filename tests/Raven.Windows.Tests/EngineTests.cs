@@ -75,6 +75,23 @@ public sealed class EngineTests
         Assert.AreEqual(0, contacts.Count);
     }
 
+    /// <summary>
+    /// Add a friend's card: the app asks card.make without the network address (a card is shared
+    /// in plain text; owner decision 2026-11-06), and gets the card identity.me gives.
+    /// </summary>
+    [TestMethod]
+    public async Task CardMake_HoldsNoNetworkAddress()
+    {
+        IRavenEngine engine = EngineLab.Engine();
+        await EngineLab.SetUpProfileAsync(engine);
+        CardMade card = await engine.CardMakeAsync();
+        Me me = await engine.IdentityMeAsync();
+        Assert.IsNull(card.AddressIncluded);
+        Assert.IsFalse(card.Card.Contains("lan=", StringComparison.Ordinal), card.Card);
+        Assert.AreEqual(me.Card, card.Card);
+        Assert.AreEqual(me.Invite, card.Invite);
+    }
+
     [TestMethod]
     public async Task Settings_RoundTrip_IntoTheProfile()
     {
