@@ -2,7 +2,9 @@
 # (raven_client.dll, raven-node.exe and raven-tor-helper.exe from the raven-core submodule at
 # core/, with the C runtime linked statically and no Bluetooth radio), publishes the app
 # self-contained and unpackaged for win-x64, checks the payload (expected files, no MockRaven, no
-# Bluetooth radio, no Visual C++ runtime DLL needed by the engine, no build-machine paths) and writes
+# Bluetooth radio, no Visual C++ runtime DLL needed by the engine, no build-machine paths), puts the
+# licences next to the programs (Raven's own, the engine's THIRD-PARTY-LICENSES.txt and the licence
+# files of the Microsoft runtimes) and writes
 # Raven-windows-x64-<version>.zip and its .sha256. Then the release engine inside the zip is tried
 # on a throwaway profile, as windows.yml does with the library it builds, and the zip and the
 # .sha256 are kept as the artifact "Raven-windows-x64". Nothing is published or signed here.
@@ -82,10 +84,19 @@ jobs:
           if ((Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash -ne $expected) { throw "the .sha256 does not match the zip" }
           $out = Join-Path $env:RUNNER_TEMP 'raven-package'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $out -Force
-          foreach ($f in 'install.ps1', 'uninstall.ps1', 'INSTALL-Windows.md', 'Raven\Raven.exe', 'Raven\raven_client.dll', 'Raven\raven-node.exe', 'Raven\raven-tor-helper.exe', 'Raven\BUILD-INFO.txt') {
+          foreach ($f in 'install.ps1', 'uninstall.ps1', 'INSTALL-Windows.md', 'Raven\Raven.exe', 'Raven\raven_client.dll', 'Raven\raven-node.exe', 'Raven\raven-tor-helper.exe', 'Raven\BUILD-INFO.txt', 'Raven\LICENSE', 'Raven\NOTICE', 'Raven\THIRD-PARTY-LICENSES.txt') {
             if (-not (Test-Path -LiteralPath (Join-Path $out $f))) { throw "$f is missing in the zip" }
           }
           Get-Content -LiteralPath (Join-Path $out 'Raven\BUILD-INFO.txt')
+          # The licences that go with the programs: the engine's list is for this target and has its
+          # texts, and the Microsoft runtimes next to Raven.exe have their licence files.
+          $list = Get-Content -LiteralPath (Join-Path $out 'Raven\THIRD-PARTY-LICENSES.txt') -Raw
+          foreach ($words in 'Target: x86_64-pc-windows-msvc', 'IN THE PROGRAMS', 'LICENCE TEXTS', 'Apache License', 'Rust standard library') {
+            if (-not $list.Contains($words)) { throw "THIRD-PARTY-LICENSES.txt lacks '$words'" }
+          }
+          $runtimeLicences = @(Get-ChildItem -LiteralPath (Join-Path $out 'Raven\third-party-licences') -Recurse -File)
+          if ($runtimeLicences.Count -eq 0) { throw 'Raven\third-party-licences holds no licence file' }
+          "licences: THIRD-PARTY-LICENSES.txt ($($list.Length) characters), $($runtimeLicences.Count) files in third-party-licences"
           $dll = (Resolve-Path (Join-Path $out 'Raven\raven_client.dll')).Path
           $source = @"
           using System;

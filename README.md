@@ -132,13 +132,15 @@ What the zip holds:
 | `Raven\raven-node.exe` | The background program. The engine starts the one `RAVEN_NODE_BIN` names, else the one next to `Raven.exe` (its own lookup, `core/node/crates/raven-client/src/node.rs`), so the app needs no setting for it |
 | `Raven\raven-tor-helper.exe` | Tor (Arti), which raven-node starts from its own folder |
 | `Raven\BUILD-INFO.txt`, `LICENSE`, `NOTICE` | The app and core commits it was built from, and the license |
+| `Raven\THIRD-PARTY-LICENSES.txt` | The software of other authors in the engine's three files (several hundred crates, the Rust standard library, SQLite), each piece with its licence text |
+| `Raven\third-party-licences\` | The licence files of the Microsoft runtimes next to `Raven.exe` (.NET 8, the Windows App SDK), one folder per package |
 | `install.ps1`, `uninstall.ps1`, `INSTALL-Windows.md` | Per-user install and removal (`tools/package/`) and the guide |
 
 There is no Bluetooth in it: raven-node is built without `nearby-radio`, so there is no nearby radio
 and no `raven-nearby-helper`, and the build stops if Bluetooth radio code turns up in the engine.
 
 **Making the package** (Windows 10/11 x64 with Rust and its MSVC toolchain, the Visual Studio Build
-Tools with C++, the .NET 8 SDK and Git; Windows PowerShell 5.1 or PowerShell 7):
+Tools with C++, the .NET 8 SDK, Python 3 and Git; Windows PowerShell 5.1 or PowerShell 7):
 
 ```powershell
 git clone --recurse-submodules https://github.com/Raven-ASHCO/raven-windows.git
@@ -154,12 +156,21 @@ Or on GitHub: Actions > "Windows package" > Run workflow (or push a `v*` tag); t
   (`+crt-static`: nothing needs `vcruntime140.dll`; `-DynamicCrt` turns that off) and build-machine
   paths rewritten (`--remap-path-prefix` for the user folder, `CARGO_HOME`, `RUSTUP_HOME`, the
   repository and the target folder; MSVC's `/d1trimfile:` for the C code's `__FILE__`);
+- writes `THIRD-PARTY-LICENSES.txt` for that engine with raven-core's
+  `scripts/release/third_party_licences.py` (Python 3: `py -3`, `python3` or `python`): what cargo
+  compiled for the very packages and feature of the build, each piece with its licence text. The
+  script stops when a crate has no licence text, and then reads the three built files: every crate
+  they name must be in the list. A `core` from before that script stops the build
+  (`RAVEN_LICENCES_TOOL` names another copy of it);
 - publishes the app self-contained and unpackaged for win-x64 (`WindowsPackageType=None` and
   `WindowsAppSDKSelfContained` as the project already sets them, `--self-contained`, no debug
   symbols), with the engine copied next to `Raven.exe` through `-p:RavenEngineDir`, and keeps only the
   en-US texts of the Windows App SDK runtime: its other language folders (`de-DE\*.mui` and so on,
   which `SatelliteResourceLanguages=en` does not cover) are removed, because Raven is English only and
   Windows falls back to the en-US texts (`-AllLanguages` keeps them all);
+- copies the licence files of the Microsoft runtimes that are now next to `Raven.exe` into
+  `Raven\third-party-licences\`, from the packages `Raven.deps.json` names (the NuGet cache or the
+  .NET SDK's `packs` folder), and stops when the .NET runtime or the Windows App SDK has none;
 - checks the payload and stops on a problem: a missing file, MockRaven, Bluetooth radio code, a
   `.pdb`, an engine binary that is not x64 or needs a Visual C++ runtime DLL, or any file that names
   a folder of the build machine (the user folder or user name, `CARGO_HOME`, `RUSTUP_HOME`, the NuGet
@@ -528,8 +539,8 @@ would feel foreign. What changed from the earlier look, and how:
 - Code signing is not done: the zip and the app are unsigned, so SmartScreen warns, and a PC with
   Smart App Control on refuses Raven. Also not done: an entry in Settings > Apps (install.ps1 adds
   only the Start menu entry), the AppUserModelID on the Start menu shortcut (a Raven pinned from the
-  Start menu may get a taskbar button of its own), the third-party license notices of the engine's
-  crates in the zip, auto-start of the app with Windows, and toast notifications.
+  Start menu may get a taskbar button of its own), auto-start of the app with Windows, and toast
+  notifications.
 
 ## License
 

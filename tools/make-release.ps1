@@ -4,8 +4,8 @@ Builds the downloadable Windows package of Raven: Raven-windows-x64-<version>.zi
 
 .DESCRIPTION
 Run on Windows 10 or 11 (x64) with Rust (rustup, MSVC toolchain), the Visual Studio Build Tools
-(C++ workload) and the .NET 8 SDK, in Windows PowerShell 5.1 or PowerShell 7, from a clone with the
-core submodule (git submodule update --init):
+(C++ workload), the .NET 8 SDK and Python 3, in Windows PowerShell 5.1 or PowerShell 7, from a clone
+with the core submodule (git submodule update --init):
 
     powershell -ExecutionPolicy Bypass -File tools\make-release.ps1 [-OutDir <folder>] [-DynamicCrt] [-NoCPathTrim] [-AllLanguages]
 
@@ -17,17 +17,30 @@ Steps:
      nothing needs vcruntime140.dll (-DynamicCrt turns that off). Build-machine paths are
      rewritten: rustc --remap-path-prefix for the user folder, CARGO_HOME, RUSTUP_HOME, the
      repository and the target folder; the C compiler's /d1trimfile: for the same folders.
+     Then THIRD-PARTY-LICENSES.txt: the software of other authors that cargo compiled into the
+     three files (several hundred crates, the Rust standard library, SQLite), each piece with its
+     licence text. raven-core's scripts\release\third_party_licences.py writes it for the very
+     packages and feature of that build and stops when a crate has no licence text; then it reads
+     the three files: every crate they name must be in the list. (Python 3 runs it: py -3, python3
+     or python. RAVEN_LICENCES_TOOL names another copy of the script, for a raven-core from before
+     it had one.)
   2. The app, published self-contained and unpackaged for win-x64 (.NET runtime and Windows App
      SDK runtime next to Raven.exe, no MSIX: WindowsPackageType=None and WindowsAppSDKSelfContained
      as Raven.Windows.csproj sets them), with the engine copied next to Raven.exe by the project
      (-p:RavenEngineDir). No debug symbols (DebugType=None). Of the Windows App SDK's texts only
      en-US stays: Raven is English only, so its other language folders (.mui files) are removed.
+     The licence files of the Microsoft runtimes that are now next to Raven.exe go into
+     Raven\third-party-licences\, one folder per package, from the packages themselves (the NuGet
+     cache or the .NET SDK's packs folder; Raven.deps.json names the packages). The build stops
+     when the .NET runtime or the Windows App SDK has none.
   3. Checks of the payload: every expected file is there, no MockRaven, no Bluetooth radio, no
      .pdb, the engine's binaries are x64 and need no Visual C++ runtime DLL, and no file names a
      build-machine path (the user folder or user name, CARGO_HOME, RUSTUP_HOME, the NuGet cache,
      TEMP, the repository): the build fails if one does.
-  4. <OutDir>\Raven-windows-x64-<version>.zip with Raven\ (the app), install.ps1, uninstall.ps1 and
-     INSTALL-Windows.md, and <OutDir>\Raven-windows-x64-<version>.zip.sha256 ("<hash>  <name>").
+  4. <OutDir>\Raven-windows-x64-<version>.zip with Raven\ (the app, and in it LICENSE and NOTICE,
+     Raven's own licence, THIRD-PARTY-LICENSES.txt and third-party-licences\), install.ps1,
+     uninstall.ps1 and INSTALL-Windows.md, and <OutDir>\Raven-windows-x64-<version>.zip.sha256
+     ("<hash>  <name>").
 
 The version is <Version> in Directory.Build.props. The engine comes from the raven-core commit
 the core submodule points to: to package another raven-core, move the submodule
@@ -64,6 +77,8 @@ $ErrorActionPreference = 'Stop'
 
 $RustTarget = 'x86_64-pc-windows-msvc'
 $NodeFeatures = 'raven-node/tor'
+# What cargo builds for the engine. The same words go to cargo build and to the list of licences.
+$EngineSelect = @('-p', 'raven-client', '-p', 'raven-node', '--features', $NodeFeatures)
 $Repo = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $Core = Join-Path $Repo 'core'
 $NodeDir = Join-Path $Core 'node'
@@ -198,6 +213,24 @@ foreach ($tool in 'cargo', 'rustc', 'dotnet', 'git') {
         Stop-Build "$tool is not on PATH (needed: Rust with the MSVC toolchain, the .NET 8 SDK, Git)."
     }
 }
+# Python 3 runs raven-core's licence script (step 1): the launcher py -3, else python3 or python.
+$Python = ''
+$PythonArgs = @()
+if ((Get-Line 'py' @('-3', '-c', 'print(3)')) -eq '3') {
+    $Python = 'py'
+    $PythonArgs = @('-3')
+} elseif ((Get-Line 'python3' @('-c', 'print(3)')) -eq '3') {
+    $Python = 'python3'
+} elseif ((Get-Line 'python' @('-c', 'import sys; print(sys.version_info[0])')) -eq '3') {
+    $Python = 'python'
+}
+if ($Python -eq '') {
+    Stop-Build 'Python 3 is not on PATH (py, python3 or python). It writes THIRD-PARTY-LICENSES.txt: install it from python.org, then run this again.'
+}
+$LicenceTool = $(if ($env:RAVEN_LICENCES_TOOL) { $env:RAVEN_LICENCES_TOOL } else { Join-Path $Core 'scripts\release\third_party_licences.py' })
+if (-not (Test-Path -LiteralPath $LicenceTool -PathType Leaf)) {
+    Stop-Build "No ${LicenceTool}: this raven-core has no licence script. A release goes with the licences of the software in it. Move core to a raven-core that has scripts\release\third_party_licences.py, or name a copy of that script with RAVEN_LICENCES_TOOL."
+}
 $Rustc = Get-Line 'rustc' @('--version')
 $Dotnet = Get-Line 'dotnet' @('--version')
 if ($Dotnet -notmatch '^8\.') { Warn "The .NET SDK in use is $Dotnet; the app targets .NET 8 (CI uses an 8.0.x SDK)." }
@@ -248,6 +281,9 @@ foreach ($v in 'CARGO_ENCODED_RUSTFLAGS', 'RUSTFLAGS', 'CFLAGS', 'CARGO_INCREMEN
     $saved[$v] = [Environment]::GetEnvironmentVariable($v, 'Process')
 }
 $Work = Join-Path $OutDir ("work-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+# The licence list of the engine while the package is made (text, and the same as data for the scan).
+$LicenceText = Join-Path $OutDir ("licences-" + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+$LicenceList = [System.IO.Path]::ChangeExtension($LicenceText, '.json')
 try {
     # --- 1. The engine -----------------------------------------------------------------------
     if ($saved['RUSTFLAGS'] -or $saved['CARGO_ENCODED_RUSTFLAGS']) { Warn 'RUSTFLAGS is set: ignored for this build.' }
@@ -258,8 +294,7 @@ try {
     Say "Building raven-client, raven-node and raven-tor-helper (release, $RustTarget, features: $NodeFeatures, C runtime $(if ($DynamicCrt) { 'dynamic' } else { 'static' }))"
     Push-Location $NodeDir
     try {
-        Invoke-Checked 'cargo' @('build', '--release', '--locked', '--target', $RustTarget,
-            '-p', 'raven-client', '-p', 'raven-node', '--features', $NodeFeatures)
+        Invoke-Checked 'cargo' (@('build', '--release', '--locked', '--target', $RustTarget) + $EngineSelect)
     } finally {
         Pop-Location
     }
@@ -267,6 +302,16 @@ try {
     foreach ($f in $Engine) {
         if (-not (Test-Path -LiteralPath (Join-Path $EngineDir $f))) { Stop-Build "$f is missing in $EngineDir after the build." }
     }
+
+    # The licences of the software of other authors in the engine: what cargo compiled for the build
+    # above, each piece with its licence text (the script stops when a crate has no licence text).
+    # Then the three files are read: every crate they name must be in the list.
+    Say 'Writing THIRD-PARTY-LICENSES.txt for the engine'
+    Invoke-Checked $Python ($PythonArgs + @('-I', $LicenceTool, 'write', '--target', $RustTarget,
+        '--label', "Raven for Windows $Version (x64)", '--manifest-dir', $NodeDir,
+        '--select', ($EngineSelect -join ' '), '--out', $LicenceText, '--json', $LicenceList))
+    $enginePaths = @($Engine | ForEach-Object { Join-Path $EngineDir $_ })
+    Invoke-Checked $Python ($PythonArgs + @('-I', $LicenceTool, 'scan', '--list', $LicenceList, '--at-least', '100') + $enginePaths)
 
     # --- 2. The app, self-contained and unpackaged ---------------------------------------------
     $App = Join-Path $Work 'Raven'
@@ -319,12 +364,63 @@ try {
         if ($keptOther.Count -gt 0) { Warn ("Kept these folders named like a language, which hold more than .mui files en-US has: " + ($keptOther -join ', ')) }
     }
 
+    # The licences that go with the programs, next to them (LICENSE and NOTICE, Raven's own, come
+    # in step 4): the engine's list from step 1, and the licence files of the Microsoft runtimes that
+    # are now next to Raven.exe (.NET and the Windows App SDK), from the packages they came out of.
+    # Raven.deps.json names every package the published app holds files of; a package keeps its
+    # licence files in its own folder (the NuGet cache, or the .NET SDK's packs folder).
+    Copy-Item -LiteralPath $LicenceText -Destination (Join-Path $App 'THIRD-PARTY-LICENSES.txt')
+    $depsFile = Join-Path $App 'Raven.deps.json'
+    if (-not (Test-Path -LiteralPath $depsFile -PathType Leaf)) {
+        Stop-Build 'Raven.deps.json is missing next to Raven.exe: the packages in the payload are not known, so their licences cannot be added.'
+    }
+    # Its "libraries" part, read as text: "<package>/<version>": { "type": "package" | "runtimepack" |
+    # "project", ... } (Windows PowerShell's JSON reader stops at 2 MB and at keys that differ only in
+    # case, and this needs neither).
+    $depsText = Get-Content -LiteralPath $depsFile -Raw
+    $libraries = [regex]::Matches($depsText, '"(?<id>[^"/\s]+)/(?<version>[^"\s]+)"\s*:\s*\{\s*"type"\s*:\s*"(?<type>[^"]+)"')
+    if ($libraries.Count -eq 0) { Stop-Build 'Raven.deps.json names no package: the licences of the Microsoft runtimes cannot be added.' }
+    $dotnetPacks = Join-Path (Split-Path -Parent (Get-Command dotnet).Path) 'packs'
+    $runtimeLicences = Join-Path $App 'third-party-licences'
+    $withLicence = New-Object System.Collections.Generic.List[string]
+    $withoutLicence = New-Object System.Collections.Generic.List[string]
+    foreach ($library in $libraries) {
+        if ($library.Groups['type'].Value -eq 'project') { continue }
+        $id = $library.Groups['id'].Value -replace '^runtimepack\.', ''
+        $version = $library.Groups['version'].Value
+        if ($withLicence.Contains("$id $version") -or $withoutLicence.Contains("$id $version")) { continue }
+        $copied = 0
+        $folders = @((Join-Path $NugetRoot (Join-Path $id.ToLowerInvariant() $version)), (Join-Path $dotnetPacks (Join-Path $id $version)))
+        foreach ($folder in $folders) {
+            if ($copied -gt 0 -or -not (Test-Path -LiteralPath $folder -PathType Container)) { continue }
+            $files = @(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Name -match '^(licen[cs]e|notice|third-?party-?notices)' })
+            foreach ($file in $files) {
+                $to = Join-Path $runtimeLicences "$id-$version"
+                New-Item -ItemType Directory -Force -Path $to | Out-Null
+                Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $to $file.Name)
+                $copied++
+            }
+        }
+        if ($copied -gt 0) { $withLicence.Add("$id $version") } else { $withoutLicence.Add("$id $version") }
+    }
+    foreach ($needed in 'Microsoft.NETCore.App.Runtime', 'Microsoft.WindowsAppSDK') {
+        $have = @($withLicence | Where-Object { $_.StartsWith($needed, [StringComparison]::OrdinalIgnoreCase) })
+        if ($have.Count -eq 0) {
+            Stop-Build "No licence file was found for $needed among the packages Raven.deps.json names (looked in $NugetRoot and $dotnetPacks): a Microsoft runtime next to Raven.exe would ship without its licence."
+        }
+    }
+    if ($withoutLicence.Count -gt 0) {
+        Warn ("These packages in the payload keep no licence file in their own folder: " + ($withoutLicence -join ', '))
+    }
+    Say ("Licences: THIRD-PARTY-LICENSES.txt for the engine; third-party-licences\ for " + ($withLicence -join ', '))
+
     # --- 3. Checks ---------------------------------------------------------------------------
     Say 'Checking the payload'
     # Microsoft.ui.xaml.dll: the Windows App SDK runtime is next to Raven.exe (self-contained);
     # coreclr.dll and hostfxr.dll: so is the .NET runtime.
     $required = @('Raven.exe', 'Raven.dll', 'Raven.Windows.Core.dll', 'raven_client.dll', 'raven-node.exe',
-        'raven-tor-helper.exe', 'Microsoft.ui.xaml.dll', 'coreclr.dll', 'hostfxr.dll', 'Assets\Raven.ico')
+        'raven-tor-helper.exe', 'Microsoft.ui.xaml.dll', 'coreclr.dll', 'hostfxr.dll', 'Assets\Raven.ico',
+        'THIRD-PARTY-LICENSES.txt')
     foreach ($f in $required) {
         if (-not (Test-Path -LiteralPath (Join-Path $App $f))) { Stop-Build "$f is missing next to Raven.exe: the publish is not self-contained or lacks the engine." }
     }
@@ -395,7 +491,8 @@ try {
         "Built with: $Rustc; .NET SDK $Dotnet",
         "Built: $([DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm')) UTC",
         '',
-        'Source code: the two commits above (GNU AGPL-3.0: see LICENSE and NOTICE).'
+        'Source code: the two commits above (GNU AGPL-3.0: see LICENSE and NOTICE).',
+        'Software of other authors in this package: THIRD-PARTY-LICENSES.txt (the engine: each crate with its licence text) and third-party-licences\ (.NET and the Windows App SDK, the licence files of their packages).'
     )
     [System.IO.File]::WriteAllText((Join-Path $App 'BUILD-INFO.txt'), (($buildInfo -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding $false))
     foreach ($f in @('tools\package\install.ps1', 'tools\package\uninstall.ps1', 'INSTALL-Windows.md')) {
@@ -433,5 +530,8 @@ try {
     }
 } finally {
     if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue }
+    foreach ($f in $LicenceText, $LicenceList) {
+        if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+    }
     foreach ($v in $saved.Keys) { [Environment]::SetEnvironmentVariable($v, $saved[$v], 'Process') }
 }
