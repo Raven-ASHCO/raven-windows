@@ -368,6 +368,46 @@ public static class Motion
         });
     }
 
+    /// <summary>
+    /// A page of a Settings section (About's open source licences) leaves sideways: 10 points
+    /// against the way it goes (<paramref name="direction"/> 1: forward to the page, -1: back),
+    /// fading, 140 ms (curve leave), as the sections leave up or down.
+    /// </summary>
+    public static void PageOut(UIElement view, TranslateTransform translate, int direction, Action completed)
+    {
+        if (!Enabled || direction == 0)
+        {
+            completed();
+            return;
+        }
+        var sb = new Storyboard();
+        AddCurve(sb, view, "Opacity", 1, 0, CalmMs.SectionOut, MotionCurves.Leave);
+        AddCurve(sb, translate, "X", 0, -10 * direction, CalmMs.SectionOut, MotionCurves.Leave);
+        Run(sb, completed);
+    }
+
+    /// <summary>
+    /// The other page comes in from 16 points on its side: forward from the right, back from the
+    /// left, 360 ms (curve section).
+    /// </summary>
+    public static void PageIn(UIElement view, TranslateTransform translate, int direction)
+    {
+        if (!Enabled || direction == 0)
+        {
+            view.Opacity = 1;
+            translate.X = 0;
+            return;
+        }
+        var sb = new Storyboard();
+        AddCurve(sb, view, "Opacity", 0, 1, CalmMs.SectionIn, MotionCurves.Arrive);
+        AddCurve(sb, translate, "X", 16 * direction, 0, CalmMs.SectionIn, MotionCurves.Section);
+        Run(sb, () =>
+        {
+            view.Opacity = 1;
+            translate.X = 0;
+        });
+    }
+
     /// <summary>The selection behind the Settings sections glides to the chosen one (450 ms, curve glide).</summary>
     public static void Glide(TranslateTransform translate, double toY, bool animate)
     {

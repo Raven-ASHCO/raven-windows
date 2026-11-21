@@ -116,7 +116,8 @@ public sealed partial class SettingsPage : UserControl
         await _vm.LoadAsync();
         if (_vm.Lock.State is LockState state) _session.SetLock(state);
         if (_current is null) Open(SettingsSections.General);
-        else Render(animate: false);
+        // The licences page shows nothing of the engine's: it keeps its place and its search.
+        else if (!OnLicencesPage) Render(animate: false);
     }
 
     // ------------------------------------------------------------------ the section list
@@ -149,6 +150,12 @@ public sealed partial class SettingsPage : UserControl
             {
                 if (!_choosing) Open(id);
             };
+            // The section already open, clicked again (Checked does not come): from About's
+            // licences page, back to About.
+            button.Click += (_, _) =>
+            {
+                if (!_choosing && id == _current && _onLicences) Open(id);
+            };
             button.GotFocus += (_, _) =>
             {
                 // The arrow keys move between sections and open them.
@@ -164,6 +171,15 @@ public sealed partial class SettingsPage : UserControl
     {
         int to = SettingsSections.IndexOf(id);
         if (to < 0) return;
+        if (id == SettingsSections.About && OnLicencesPage)
+        {
+            // About again from its licences page: back to About, as its back button does. The
+            // focus stays on About in the section list.
+            CloseLicences(refocus: false);
+            return;
+        }
+        // A section opens on itself, not on the page it was left on.
+        _onLicences = false;
         int from = SettingsSections.IndexOf(_current);
         bool first = _current is null;
         _current = id;
@@ -220,6 +236,7 @@ public sealed partial class SettingsPage : UserControl
             case SettingsSections.Lock: LockSection(page); break;
             case SettingsSections.Network: NetworkSection(page); break;
             case SettingsSections.Updates: Updates(page); break;
+            case SettingsSections.About when _onLicences: LicencesSection(page); break;
             case SettingsSections.About: About(page); break;
             default: General(page); break;
         }
@@ -802,5 +819,8 @@ public sealed partial class SettingsPage : UserControl
         var words = new Button { Content = Loc.Get("nav.securityWords") };
         words.Click += (_, _) => _openWords();
         Item(group, Loc.Get("about.fingerprint"), fingerprint.Length == 0 ? null : Loc.Format("you.fingerprint", ("code", fingerprint)), words);
+        // The licence texts the package carries (Core.Licences): Raven's own, and those of the
+        // software of other authors in it, on a page of About (SettingsPage.Licences.cs).
+        LicencesItem(group);
     }
 }

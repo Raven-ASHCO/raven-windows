@@ -38,8 +38,8 @@ git submodule update --init
 | `Raven.Windows.sln` | Solution: app, core library, tests (platforms x64 / x86 / ARM64) |
 | `Directory.Build.props` | Shared settings (nullable on, C# 12, English-only satellites) |
 | `Directory.Packages.props` | **All package versions, pinned**: Microsoft.WindowsAppSDK 2.5.1, Microsoft.Windows.SDK.BuildTools 10.0.28000.2705; tests: Microsoft.NET.Test.Sdk 17.14.1, MSTest.TestAdapter / MSTest.TestFramework 3.11.1. Nothing else. |
-| `src/Raven.Windows.Core/` | UI-free core (plain `net8.0`, so its tests run on any OS): `IRavenEngine` + typed wrappers (`RavenApi`), `BackgroundEngine` (keeps engine calls off the UI thread), the JSON envelope, models, `RavenClientEngine` (Raven's engine, `raven_client.dll`, through P/Invoke), `EngineChoice` (engine or demo), `MockRaven` + `SecurityWords` (debug only), string table (`Loc`), sanitiser, relative times, presenters (avatar rule, status line, tick text, ticker), the tray menu and its breathing (`TrayMenu`, `TrayBreath`), check-words session (words or old code), typed-word tokenizer and the old code in groups of four, motion tokens, `AppIdentity` (the app id) |
-| `src/Raven.Windows/` | The WinUI 3 app (`Raven.exe`): `Program.cs` (single instance, AppUserModelID), `App`, `MainWindow`, `Views/` (Welcome, Setup, Shell, Chat, Network, Check network, Security, Settings, Locked, Error), `Dialogs/` (Add a friend, Check words, Message details, Erase, Quit, Consent, Restart the background program, a friend's Routes, New group, Members, Security words), `Controls/` (friend and group rows, avatar, path chip, tick and group ring, Calm switch, segmented control, lock glyph, steps bar, word grid), `Views/GroupChatView.cs`, `Helpers/` (motion, tray icon, Win32 window helpers, `{h:Str}` markup extension), `Services/RavenSession` (event pump, cached settings, node, privacy and Lock v2 state), `Themes/` |
+| `src/Raven.Windows.Core/` | UI-free core (plain `net8.0`, so its tests run on any OS): `IRavenEngine` + typed wrappers (`RavenApi`), `BackgroundEngine` (keeps engine calls off the UI thread), the JSON envelope, models, `RavenClientEngine` (Raven's engine, `raven_client.dll`, through P/Invoke), `EngineChoice` (engine or demo), `MockRaven` + `SecurityWords` (debug only), string table (`Loc`), sanitiser, relative times, presenters (avatar rule, status line, tick text, ticker), the tray menu and its breathing (`TrayMenu`, `TrayBreath`), check-words session (words or old code), typed-word tokenizer and the old code in groups of four, motion tokens, `AppIdentity` (the app id), the open source licences the package carries (`Licences/`: `LicenceFolder`, the list, the runtimes' `.nuspec`) |
+| `src/Raven.Windows/` | The WinUI 3 app (`Raven.exe`): `Program.cs` (single instance, AppUserModelID), `App`, `MainWindow`, `Views/` (Welcome, Setup, Shell, Chat, Network, Check network, Security, Settings with About's open source licences in `SettingsPage.Licences.cs`, Locked, Error), `Dialogs/` (Add a friend, Check words, Message details, Erase, Quit, Consent, Restart the background program, a friend's Routes, New group, Members, Security words, a piece's licence texts), `Controls/` (friend and group rows, avatar, path chip, tick and group ring, Calm switch, segmented control, lock glyph, steps bar, word grid), `Views/GroupChatView.cs`, `Helpers/` (motion, tray icon, Win32 window helpers, `{h:Str}` markup extension), `Services/RavenSession` (event pump, cached settings, node, privacy and Lock v2 state), `Themes/` |
 | `src/Raven.Windows.Core/ViewModels/` | UI-free view models of the Network screens (`NetworkViewModel`, `NetworkCheckViewModel`, `ContactRoutesViewModel`, `SecurityViewModel`, `LockViewModel`); the pages render their state, the tests drive them on MockRaven |
 | `src/Raven.Windows/Themes/` | `Light.xaml`, `Dark.xaml` (colours from `tokens.json`), `Raven.xaml` (theme dictionaries incl. high contrast, spacing, radii, layout, Segoe UI Variable / Cascadia Mono type, named styles) |
 | `src/Raven.Windows/Assets/` | From `core/desktop/design/assets/`: `RavenMark.png` (= raven-mark-1024), `RavenLogo.png` (= raven-logo-192); generated from them: `Raven.ico` (app/window), `RavenTray.ico` (tray), MSIX tiles; `RavenTrayDim1.ico` / `RavenTrayDim2.ico` (the tray's breathing frames, 80% and 60%, made by `tools/make-tray-frames.py`) |
@@ -48,7 +48,7 @@ git submodule update --init
 | `tools/package/` | `install.ps1` and `uninstall.ps1`, the per-user install and removal that go into the zip |
 | `INSTALL-Windows.md` | The install guide for people who never installed an unsigned app (also in the zip) |
 | `.github/workflows/package.yml` | Builds the package on GitHub's Windows runner (run by hand, or on a `v*` tag) and keeps the zip and the `.sha256` as an artifact |
-| `tests/Raven.Windows.Tests/` | MSTest: the real engine (`EngineTests`: `raven_client.dll` on a throwaway profile, incl. the Network, Check and Security view models), the engine wrapper without its library, MockRaven (incl. the privacy operations, error texts and the network ops in release and lab mode), the Network screens' view models (`NetworkViewModelTests`, `NetworkScreensTests`: every way state, consent, restart, NOT_AVAILABLE_YET / CONSENT_NEEDED, Lock v2, routes), path chips and network presenters, verify words and old code (match / typo / mismatch, groups of four, the old-code intro), string keys, sanitiser, envelope, background engine, app id, theme tokens, presenters and time phrases, the tray menu and breathing |
+| `tests/Raven.Windows.Tests/` | MSTest: the real engine (`EngineTests`: `raven_client.dll` on a throwaway profile, incl. the Network, Check and Security view models), the engine wrapper without its library, MockRaven (incl. the privacy operations, error texts and the network ops in release and lab mode), the Network screens' view models (`NetworkViewModelTests`, `NetworkScreensTests`: every way state, consent, restart, NOT_AVAILABLE_YET / CONSENT_NEEDED, Lock v2, routes), path chips and network presenters, verify words and old code (match / typo / mismatch, groups of four, the old-code intro), string keys, sanitiser, envelope, background engine, app id, theme tokens, presenters and time phrases, the tray menu and breathing, the page of open source licences (`LicencePageTests`) and the licence files the package carries (`LicencesTests`) |
 
 ## Build and run (Windows 10 1809+ / Windows 11)
 
@@ -133,7 +133,8 @@ What the zip holds:
 | `Raven\raven-tor-helper.exe` | Tor (Arti), which raven-node starts from its own folder |
 | `Raven\BUILD-INFO.txt`, `LICENSE`, `NOTICE` | The app and core commits it was built from, and the license |
 | `Raven\THIRD-PARTY-LICENSES.txt` | The software of other authors in the engine's three files (several hundred crates, the Rust standard library, SQLite), each piece with its licence text |
-| `Raven\third-party-licences\` | The licence files of the Microsoft runtimes next to `Raven.exe` (.NET 8, the Windows App SDK), one folder per package |
+| `Raven\third-party-licences.json` | The same list as data, which Settings > About > Open source licences shows (the iPhone, Mac and Linux apps read the same shape) |
+| `Raven\third-party-licences\` | The licence files of the Microsoft runtimes next to `Raven.exe` (.NET 8, the Windows App SDK), one folder per package, with the package's `.nuspec` (its id, version, licence and source, which the page names it by) |
 | `install.ps1`, `uninstall.ps1`, `INSTALL-Windows.md` | Per-user install and removal (`tools/package/`) and the guide |
 
 There is no Bluetooth in it: raven-node is built without `nearby-radio`, so there is no nearby radio
@@ -156,7 +157,8 @@ Or on GitHub: Actions > "Windows package" > Run workflow (or push a `v*` tag); t
   (`+crt-static`: nothing needs `vcruntime140.dll`; `-DynamicCrt` turns that off) and build-machine
   paths rewritten (`--remap-path-prefix` for the user folder, `CARGO_HOME`, `RUSTUP_HOME`, the
   repository and the target folder; MSVC's `/d1trimfile:` for the C code's `__FILE__`);
-- writes `THIRD-PARTY-LICENSES.txt` for that engine with raven-core's
+- writes `THIRD-PARTY-LICENSES.txt`, and the same list as data (`third-party-licences.json`), for
+  that engine with raven-core's
   `scripts/release/third_party_licences.py` (Python 3: `py -3`, `python3` or `python`): what cargo
   compiled for the very packages and feature of the build, each piece with its licence text. The
   script stops when a crate has no licence text, and then reads the three built files: every crate
@@ -169,8 +171,9 @@ Or on GitHub: Actions > "Windows package" > Run workflow (or push a `v*` tag); t
   which `SatelliteResourceLanguages=en` does not cover) are removed, because Raven is English only and
   Windows falls back to the en-US texts (`-AllLanguages` keeps them all);
 - copies the licence files of the Microsoft runtimes that are now next to `Raven.exe` into
-  `Raven\third-party-licences\`, from the packages `Raven.deps.json` names (the NuGet cache or the
-  .NET SDK's `packs` folder), and stops when the .NET runtime or the Windows App SDK has none;
+  `Raven\third-party-licences\`, each package's `.nuspec` beside them, from the packages
+  `Raven.deps.json` names (the NuGet cache or the .NET SDK's `packs` folder), and stops when the
+  .NET runtime or the Windows App SDK has none;
 - checks the payload and stops on a problem: a missing file, MockRaven, Bluetooth radio code, a
   `.pdb`, an engine binary that is not x64 or needs a Visual C++ runtime DLL, or any file that names
   a folder of the build machine (the user folder or user name, `CARGO_HOME`, `RUSTUP_HOME`, the NuGet
@@ -304,7 +307,14 @@ would feel foreign. What changed from the earlier look, and how:
   wrong passphrase) and Updates moved here from the Security page, which keeps the notices. The theme
   and "Show technical details" (the engine's exact path words under messages; the Network page's
   technical lines) are this app's own, kept in `%LOCALAPPDATA%\Raven\desktop-ui.json` (they name no
-  one; never in Raven's profile).
+  one; never in Raven's profile). About has Open source licences (Show): a page of About, as on the
+  iPhone, the Mac and Linux, with Raven's own licence and where its source is, then every piece of
+  software of other authors in the package (the engine's list and the Microsoft runtimes next to
+  `Raven.exe`) with a search by name or licence; a piece opens its texts, word for word, in a sheet.
+  The back button, Alt+Left or About in the section list goes back to About. The page reads the
+  licence files of the package ("What the zip holds"): a build from `dotnet build` has none, and About
+  then has no such row; `RAVEN_LICENCES_DIR` names a folder that has them (an unzipped package's
+  `Raven\`), so a Debug build shows the page too.
 - **Network page:** This computer with a radar that pulses on each real status check, ways as Calm
   cards (two columns when there is room) with their path family's tile and a Calm switch; every
   behaviour of the previous page stays.

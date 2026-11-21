@@ -3,8 +3,8 @@
 # core/, with the C runtime linked statically and no Bluetooth radio), publishes the app
 # self-contained and unpackaged for win-x64, checks the payload (expected files, no MockRaven, no
 # Bluetooth radio, no Visual C++ runtime DLL needed by the engine, no build-machine paths), puts the
-# licences next to the programs (Raven's own, the engine's THIRD-PARTY-LICENSES.txt and the licence
-# files of the Microsoft runtimes) and writes
+# licences next to the programs (Raven's own, the engine's THIRD-PARTY-LICENSES.txt and the same list
+# as data for the app's page of licences, and the licence files of the Microsoft runtimes) and writes
 # Raven-windows-x64-<version>.zip and its .sha256. Then the release engine inside the zip is tried
 # on a throwaway profile, as windows.yml does with the library it builds, and the zip and the
 # .sha256 are kept as the artifact "Raven-windows-x64". Nothing is published or signed here.
@@ -84,7 +84,7 @@ jobs:
           if ((Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash -ne $expected) { throw "the .sha256 does not match the zip" }
           $out = Join-Path $env:RUNNER_TEMP 'raven-package'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $out -Force
-          foreach ($f in 'install.ps1', 'uninstall.ps1', 'INSTALL-Windows.md', 'Raven\Raven.exe', 'Raven\raven_client.dll', 'Raven\raven-node.exe', 'Raven\raven-tor-helper.exe', 'Raven\BUILD-INFO.txt', 'Raven\LICENSE', 'Raven\NOTICE', 'Raven\THIRD-PARTY-LICENSES.txt') {
+          foreach ($f in 'install.ps1', 'uninstall.ps1', 'INSTALL-Windows.md', 'Raven\Raven.exe', 'Raven\raven_client.dll', 'Raven\raven-node.exe', 'Raven\raven-tor-helper.exe', 'Raven\BUILD-INFO.txt', 'Raven\LICENSE', 'Raven\NOTICE', 'Raven\THIRD-PARTY-LICENSES.txt', 'Raven\third-party-licences.json') {
             if (-not (Test-Path -LiteralPath (Join-Path $out $f))) { throw "$f is missing in the zip" }
           }
           Get-Content -LiteralPath (Join-Path $out 'Raven\BUILD-INFO.txt')
@@ -94,8 +94,20 @@ jobs:
           foreach ($words in 'Target: x86_64-pc-windows-msvc', 'IN THE PROGRAMS', 'LICENCE TEXTS', 'Apache License', 'Rust standard library') {
             if (-not $list.Contains($words)) { throw "THIRD-PARTY-LICENSES.txt lacks '$words'" }
           }
-          $runtimeLicences = @(Get-ChildItem -LiteralPath (Join-Path $out 'Raven\third-party-licences') -Recurse -File)
+          # The same list as data, for Settings > About > Open source licences: its pieces and texts.
+          $data = Get-Content -LiteralPath (Join-Path $out 'Raven\third-party-licences.json') -Raw | ConvertFrom-Json
+          if ($data.target -ne 'x86_64-pc-windows-msvc') { throw "third-party-licences.json is for '$($data.target)'" }
+          $pieces = @($data.crates)
+          if ($pieces.Count -lt 100) { throw "third-party-licences.json names $($pieces.Count) pieces" }
+          if (@($pieces | Where-Object { $_.name -eq 'Rust standard library' }).Count -ne 1) { throw 'third-party-licences.json lacks the Rust standard library' }
+          $withoutText = @($pieces | Where-Object { $_.part -eq 'program' -and @($_.texts | Where-Object { $data.texts.$_ }).Count -eq 0 })
+          if ($withoutText.Count -gt 0) { throw ("third-party-licences.json has pieces in the programs without a text: " + (($withoutText | ForEach-Object { "$($_.name) $($_.version)" }) -join ', ')) }
+          $runtimeLicences = @(Get-ChildItem -LiteralPath (Join-Path $out 'Raven\third-party-licences') -Recurse -File | Where-Object { $_.Extension -ne '.nuspec' })
           if ($runtimeLicences.Count -eq 0) { throw 'Raven\third-party-licences holds no licence file' }
+          # Each package folder has its .nuspec, which the page names the package by.
+          foreach ($package in @(Get-ChildItem -LiteralPath (Join-Path $out 'Raven\third-party-licences') -Directory)) {
+            if (@(Get-ChildItem -LiteralPath $package.FullName -File -Filter '*.nuspec').Count -eq 0) { "note: $($package.Name) has no .nuspec (the page names it by its folder)" }
+          }
           "licences: THIRD-PARTY-LICENSES.txt ($($list.Length) characters), $($runtimeLicences.Count) files in third-party-licences"
           $dll = (Resolve-Path (Join-Path $out 'Raven\raven_client.dll')).Path
           $source = @"
