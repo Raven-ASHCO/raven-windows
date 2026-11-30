@@ -40,7 +40,8 @@ namespace Raven.Windows.Views;
 /// Photos: a row with a photo shows it in its bubble (PhotoBubble), its preview drawn soft while it
 /// comes. Only rows in sight (PhotoRules.InSight, a moment after the chat last moved) read and
 /// decode their photo and preview, and a row that leaves sight lets go of them; every image a
-/// bubble shows is one the memory holds (MediaKeeper), within its limit.
+/// bubble shows is one the memory holds (MediaKeeper), within its limit. A photo that can be read
+/// opens in the viewer (PhotoWindow); the + button, a drop and a paste send one (ChatView.SendPhoto).
 /// </para>
 /// </summary>
 public sealed partial class ChatView : UserControl
@@ -107,6 +108,7 @@ public sealed partial class ChatView : UserControl
         _toastTimer.Interval = TimeSpan.FromMilliseconds(MotionTokens.ToastVisible);
         _toastTimer.IsRepeating = false;
         _toastTimer.Tick += (_, _) => HideToast();
+        SetUpPhotoSend();
     }
 
     public string? Address => _contact?.Address;
@@ -147,8 +149,10 @@ public sealed partial class ChatView : UserControl
             ErrorBar.IsOpen = false;
             Composer.Text = string.Empty;
             NewMessagesPill.Visibility = Visibility.Collapsed;
+            ForgetPhotoSend();
         }
         UpdateContact(contact);
+        _ = AskPhotoSendAsync(contact.Address); // the + button shows where a photo can go
         // Opening a chat (after another page, or after Unlock) shows the newest message (E1).
         _stickToEnd = true;
 

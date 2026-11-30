@@ -435,6 +435,52 @@ public static class PhotoRules
     public static bool SendablePreview(ReadOnlySpan<byte> jpeg) => CheckedJpeg.From(jpeg, JpegLimits.PhotoPreview, out _) is not null;
 
     /// <summary>
+    /// How a picture whose metadata says <paramref name="exif"/> (EXIF orientation, 1 to 8) stands
+    /// upright: mirrored left to right first when <c>Mirror</c>, then turned clockwise by
+    /// <c>Degrees</c> (the order of a WIC transform: flip, then rotation). Any other value: as it is.
+    /// What goes to a friend is drawn upright and carries no orientation of its own.
+    /// </summary>
+    public static (int Degrees, bool Mirror) Orientation(int exif) => exif switch
+    {
+        2 => (0, true),
+        3 => (180, false),
+        4 => (180, true),
+        5 => (270, true),
+        6 => (90, false),
+        7 => (90, true),
+        8 => (270, false),
+        _ => (0, false),
+    };
+
+    /// <summary>The kinds of file the + button offers, by their ending (the formats ImageHeader reads); a dropped or pasted file of another kind is no photo.</summary>
+    public static readonly IReadOnlyList<string> SendTypes = new[]
+    {
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".heic", ".heif", ".avif", ".tif", ".tiff",
+    };
+
+    /// <summary>The file's name ends like a photo (<see cref="SendTypes"/>, in any case).</summary>
+    public static bool IsPhotoName(string? name)
+    {
+        string ending = System.IO.Path.GetExtension(name ?? string.Empty);
+        return ending.Length > 0 && SendTypes.Contains(ending, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// A file on this computer's own drives: a full path that starts with a drive letter. A file
+    /// with no path (a link, a file a program streams in), a network place (\\server\share, a web
+    /// folder) or a device path gives no photo and is never read, so nothing is fetched.
+    /// </summary>
+    public static bool LocalFile(string? path)
+        => path is { Length: >= 3 } p && char.IsAsciiLetter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/');
+
+    /// <summary>The engine's reason why no photo can go, as a sentence: with a final period when it has no end of its own (the Linux app's as_sentence).</summary>
+    public static string AsSentence(string? why)
+    {
+        string w = (why ?? string.Empty).Trim();
+        return w.Length == 0 || w.EndsWith('.') || w.EndsWith('!') || w.EndsWith('?') ? w : w + ".";
+    }
+
+    /// <summary>
     /// A paste that is one web address and nothing else (a browser's Copy Image puts it beside the
     /// image): the image goes, not the address, and the address is never fetched.
     /// </summary>

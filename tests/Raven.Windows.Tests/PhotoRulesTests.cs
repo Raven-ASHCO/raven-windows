@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -274,5 +275,86 @@ public sealed class PhotoRulesTests
         Assert.IsFalse(PhotoRules.SingleLink("see https://example.org"));
         Assert.IsFalse(PhotoRules.SingleLink("ftp://example.org/a.png"));
         Assert.IsFalse(PhotoRules.SingleLink(""));
+    }
+
+    /// <summary>Only a file on this computer's own drives is read for a photo: a link, a network place or a file with no path is never fetched.</summary>
+    [TestMethod]
+    public void OnlyAFileOnThisComputerIsRead()
+    {
+        Assert.IsTrue(PhotoRules.LocalFile(@"C:\Users\Someone\Pictures\a.png"));
+        Assert.IsTrue(PhotoRules.LocalFile("d:/photos/a.jpg"));
+        Assert.IsFalse(PhotoRules.LocalFile(""), "a file a program streams in has no path");
+        Assert.IsFalse(PhotoRules.LocalFile(null));
+        Assert.IsFalse(PhotoRules.LocalFile(@"\\server\share\a.png"), "a network place");
+        Assert.IsFalse(PhotoRules.LocalFile(@"\\example.org@SSL\DavWWWRoot\a.png"), "a web folder");
+        Assert.IsFalse(PhotoRules.LocalFile(@"\\?\C:\a.png"), "a device path");
+        Assert.IsFalse(PhotoRules.LocalFile("https://example.org/a.png"));
+        Assert.IsFalse(PhotoRules.LocalFile("a.png"), "not a full path");
+
+        Assert.IsTrue(PhotoRules.IsPhotoName("IMG_0001.JPG"));
+        Assert.IsTrue(PhotoRules.IsPhotoName("scan.tiff"));
+        Assert.IsTrue(PhotoRules.IsPhotoName("phone.heic"));
+        Assert.IsFalse(PhotoRules.IsPhotoName("notes.txt"));
+        Assert.IsFalse(PhotoRules.IsPhotoName("png"));
+        Assert.IsFalse(PhotoRules.IsPhotoName(null));
+    }
+
+    /// <summary>
+    /// A picture stands upright as its EXIF orientation says: each value as a mirror (left to right)
+    /// and then a clockwise turn, applied here to a 3 by 2 grid of numbers and compared with what the
+    /// orientation means (as Pillow's exif_transpose reads it).
+    /// </summary>
+    [TestMethod]
+    public void EachOrientationStandsUpright()
+    {
+        int[,] stored = { { 1, 2, 3 }, { 4, 5, 6 } };
+        var meant = new Dictionary<int, int[,]>
+        {
+            [1] = stored,
+            [2] = new[,] { { 3, 2, 1 }, { 6, 5, 4 } },
+            [3] = new[,] { { 6, 5, 4 }, { 3, 2, 1 } },
+            [4] = new[,] { { 4, 5, 6 }, { 1, 2, 3 } },
+            [5] = new[,] { { 1, 4 }, { 2, 5 }, { 3, 6 } },
+            [6] = new[,] { { 4, 1 }, { 5, 2 }, { 6, 3 } },
+            [7] = new[,] { { 6, 3 }, { 5, 2 }, { 4, 1 } },
+            [8] = new[,] { { 3, 6 }, { 2, 5 }, { 1, 4 } },
+        };
+        foreach ((int exif, int[,] want) in meant)
+        {
+            (int degrees, bool mirror) = PhotoRules.Orientation(exif);
+            int[,] grid = mirror ? Mirror(stored) : stored;
+            for (int turn = 0; turn < degrees; turn += 90) grid = TurnClockwise(grid);
+            Assert.AreEqual(want.GetLength(0), grid.GetLength(0), $"orientation {exif}: rows");
+            CollectionAssert.AreEqual(want, grid, $"orientation {exif}");
+        }
+        Assert.AreEqual((0, false), PhotoRules.Orientation(0));
+        Assert.AreEqual((0, false), PhotoRules.Orientation(9));
+    }
+
+    private static int[,] Mirror(int[,] g)
+    {
+        int rows = g.GetLength(0), cols = g.GetLength(1);
+        var m = new int[rows, cols];
+        for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) m[r, c] = g[r, cols - 1 - c];
+        return m;
+    }
+
+    private static int[,] TurnClockwise(int[,] g)
+    {
+        int rows = g.GetLength(0), cols = g.GetLength(1);
+        var t = new int[cols, rows];
+        for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) t[c, rows - 1 - r] = g[r, c];
+        return t;
+    }
+
+    /// <summary>The engine's reason why no photo can go reads as a sentence (the Linux app's cases).</summary>
+    [TestMethod]
+    public void TheEnginesReasonIsASentence()
+    {
+        Assert.AreEqual("Verify Sam first to send photos.", PhotoRules.AsSentence("Verify Sam first to send photos"));
+        Assert.AreEqual("Too big.", PhotoRules.AsSentence("Too big. "));
+        Assert.AreEqual("Really?", PhotoRules.AsSentence("Really?"));
+        Assert.AreEqual("", PhotoRules.AsSentence(" "));
+        Assert.AreEqual("", PhotoRules.AsSentence(null));
     }
 }

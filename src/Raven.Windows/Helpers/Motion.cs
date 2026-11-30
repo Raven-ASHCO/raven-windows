@@ -582,6 +582,22 @@ public static class Motion
         Run(sb);
     }
 
+    /// <summary>
+    /// The send sheet's own motion, "settle": the photo to send comes in turned 3 degrees and
+    /// fading, and settles straight, as a print laid down on a table (450 ms, curve sheet). With
+    /// reduced motion it is simply there.
+    /// </summary>
+    public static void Settle(UIElement photo, RotateTransform turn)
+    {
+        photo.Opacity = 1;
+        turn.Angle = 0;
+        if (!Enabled) return;
+        var sb = new Storyboard();
+        AddCurve(sb, turn, "Angle", -3, 0, CalmMs.SheetIn, MotionCurves.Sheet);
+        AddCurve(sb, photo, "Opacity", 0, 1, CalmMs.SheetIn, MotionCurves.Arrive);
+        Run(sb);
+    }
+
     /// <summary>A text that just changed because of an event fades in (200 ms).</summary>
     public static void FadeIn(UIElement element)
     {

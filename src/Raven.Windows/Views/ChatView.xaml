@@ -9,9 +9,10 @@
         The Calm chat with one friend: the header (avatar, name, Verified, the status and path line,
         the path pill and Routes), the route line (You, the path, the friend; packets travel on real
         sends and receipts), the messages (day lines, bubbles, the away card), the toast and the
-        "new messages" pill, and the composer pill with the encryption line under it.
+        "new messages" pill, and the composer pill with the encryption line under it. A photo file or
+        image data dropped anywhere on the chat comes up in the send sheet (never words or a link).
     -->
-    <Grid Background="{ThemeResource RavenBackgroundBrush}">
+    <Grid Background="{ThemeResource RavenBackgroundBrush}" AllowDrop="True" DragOver="OnPhotoDragOver" Drop="OnPhotoDrop">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -182,24 +183,42 @@
 
         <InfoBar x:Name="ErrorBar" Grid.Row="4" MaxWidth="{StaticResource RavenContentMaxWidth}" Margin="22,0,22,4" IsClosable="True" IsOpen="False" />
 
-        <!-- Composer: a pill with the text box and a round send button; the encryption line under it. -->
+        <!-- Composer: a pill with the + button (only where a photo can go), the text box and a round send
+             button; the encryption line under it. The text box takes no drop: a dropped file never
+             becomes its path in words. -->
         <StackPanel Grid.Row="5" Padding="22,8,22,14" Spacing="6">
             <Border x:Name="ComposerPill" MaxWidth="{StaticResource RavenContentMaxWidth}" Style="{StaticResource RavenComposerStyle}">
-                <Grid ColumnSpacing="10">
+                <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Button
+                        x:Name="AttachButton"
+                        Width="{StaticResource RavenSendButtonSize}"
+                        Height="{StaticResource RavenSendButtonSize}"
+                        Margin="0,0,10,0"
+                        Padding="0"
+                        VerticalAlignment="Bottom"
+                        Click="OnAttachClick"
+                        CornerRadius="17"
+                        Visibility="Collapsed">
+                        <FontIcon FontSize="14" Glyph="&#xE710;" />
+                    </Button>
                     <TextBox
                         x:Name="Composer"
+                        Grid.Column="1"
                         MinHeight="32"
                         MaxHeight="120"
                         Padding="0,6,0,6"
                         VerticalAlignment="Center"
                         AcceptsReturn="True"
+                        AllowDrop="False"
                         BorderThickness="0"
                         GotFocus="OnComposerFocus"
                         LostFocus="OnComposerBlur"
+                        Paste="OnComposerPaste"
                         PreviewKeyDown="OnComposerKeyDown"
                         TextWrapping="Wrap">
                         <TextBox.Resources>
@@ -213,7 +232,8 @@
                     </TextBox>
                     <Button
                         x:Name="SendButton"
-                        Grid.Column="1"
+                        Grid.Column="2"
+                        Margin="10,0,0,0"
                         Width="{StaticResource RavenSendButtonSize}"
                         Height="{StaticResource RavenSendButtonSize}"
                         Padding="0"

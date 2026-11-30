@@ -1,6 +1,9 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -16,7 +19,9 @@ namespace Raven.Windows.Helpers;
 /// a picture reaches a decoder only as a <see cref="CheckedJpeg"/> (the strict check passed), and
 /// only the JPEG decoder sees it, at the size it is shown; the decoder must read the sides the check
 /// read, or nothing is shown. What a screen shows is a copy of the pixels in a WriteableBitmap, kept
-/// only in memory (MediaKeeper).
+/// only in memory (MediaKeeper). A picture of this computer to send (chosen, dropped or pasted) is
+/// counted from its header first (CheckedImage) and decoded by the decoder of its kind only when
+/// that decoder reads no more than the header said; what goes is a JPEG drawn anew from its pixels.
 /// </summary>
 internal static class Pixels
 {
@@ -71,7 +76,8 @@ internal static class Pixels
     /// in memory only, no thumbnail: what Save writes and what a photo to send is made of. Null
     /// when it could not be encoded. The caller makes it bare (JpegCheck) before it goes anywhere.
     /// </summary>
-    public static async Task<byte[]?> EncodeJpegAsync(SoftwareBitmap bitmap, int quality)
+    public static async Task<byte[]?> EncodeJpegAsync(SoftwareBitmap bitmap, int quality, int width = 0, int height = 0,
+        BitmapRotation rotation = BitmapRotation.None, BitmapFlip flip = BitmapFlip.None)
     {
         try
         {
@@ -82,6 +88,15 @@ internal static class Pixels
             };
             BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream, options);
             encoder.SetSoftwareBitmap(bitmap);
+            // Scaled, then mirrored, then turned (the order of a WIC transform).
+            if (width > 0 && height > 0 && (width != bitmap.PixelWidth || height != bitmap.PixelHeight))
+            {
+                encoder.BitmapTransform.ScaledWidth = (uint)width;
+                encoder.BitmapTransform.ScaledHeight = (uint)height;
+                encoder.BitmapTransform.InterpolationMode = BitmapInterpolationMode.Fant;
+            }
+            encoder.BitmapTransform.Flip = flip;
+            encoder.BitmapTransform.Rotation = rotation;
             encoder.IsThumbnailGenerated = false;
             await encoder.FlushAsync();
             if (stream.Size == 0 || stream.Size > int.MaxValue) return null;
@@ -97,6 +112,121 @@ internal static class Pixels
             Debug.WriteLine("Raven: a photo could not be encoded: " + ex.Message);
             return null;
         }
+    }
+
+    /// <summary>
+    /// A picture to send (chosen, dropped or pasted), counted first (CheckedImage: the sides in its
+    /// header, within 120,000,000 pixels and 100 MiB): decoded by the decoder of its kind only when
+    /// that decoder reads no more than the header said (ImageHead.Matches), its first frame, at most
+    /// <paramref name="longSide"/> px on its long side, in sRGB, its clear parts on white (a JPEG has
+    /// none). Null when it could not be. Memory only; nothing of its file (its name, its metadata)
+    /// goes further than its pixels and how it stands upright.
+    /// </summary>
+    public static async Task<Upright?> UprightAsync(CheckedImage image, int longSide)
+    {
+        try
+        {
+            using Stream bytes = image.OpenRead();
+            using IRandomAccessStream stream = bytes.AsRandomAccessStream();
+            BitmapDecoder decoder = await BitmapDecoder.CreateAsync(stream);
+            int width = (int)decoder.PixelWidth;
+            int height = (int)decoder.PixelHeight;
+            if (!image.Head.Matches(width, height)) return null;
+            (int w, int h) = PhotoRules.FitLongSide(width, height, longSide);
+            var transform = new BitmapTransform
+            {
+                ScaledWidth = (uint)w,
+                ScaledHeight = (uint)h,
+                InterpolationMode = BitmapInterpolationMode.Fant,
+            };
+            SoftwareBitmap decoded = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform,
+                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.ColorManageToSRgb);
+            (int degrees, bool mirror) = PhotoRules.Orientation(await OrientationAsync(decoder));
+            SoftwareBitmap flat = OnWhite(decoded);
+            if (!ReferenceEquals(flat, decoded)) decoded.Dispose();
+            return new Upright(flat, degrees switch
+            {
+                90 => BitmapRotation.Clockwise90Degrees,
+                180 => BitmapRotation.Clockwise180Degrees,
+                270 => BitmapRotation.Clockwise270Degrees,
+                _ => BitmapRotation.None,
+            }, mirror ? BitmapFlip.Horizontal : BitmapFlip.None);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Raven: a picture to send could not be read: " + ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>The picture's EXIF orientation, 1 when its kind of file or the file has none.</summary>
+    private static async Task<int> OrientationAsync(BitmapDecoder decoder)
+    {
+        const string Key = "System.Photo.Orientation";
+        try
+        {
+            BitmapPropertySet found = await decoder.BitmapProperties.GetPropertiesAsync(new[] { Key });
+            if (found.TryGetValue(Key, out BitmapTypedValue? value) && value?.Value is object v)
+                return Convert.ToInt32(v, CultureInfo.InvariantCulture);
+        }
+        catch (Exception)
+        {
+            // No metadata of this kind in this kind of file.
+        }
+        return 1;
+    }
+
+    /// <summary>The pixels over white: a clear or half clear pixel takes white behind it, as a JPEG shows it. The same bitmap when every pixel is solid.</summary>
+    private static SoftwareBitmap OnWhite(SoftwareBitmap bitmap)
+    {
+        int width = bitmap.PixelWidth;
+        int height = bitmap.PixelHeight;
+        var pixels = new byte[4L * width * height];
+        bitmap.CopyToBuffer(pixels.AsBuffer());
+        bool clear = false;
+        for (int i = 3; i < pixels.Length; i += 4)
+        {
+            if (pixels[i] == 255) continue;
+            clear = true;
+            // Premultiplied: over white, each colour gains what the pixel lacks of solid.
+            int lack = 255 - pixels[i];
+            pixels[i - 3] = (byte)Math.Min(255, pixels[i - 3] + lack);
+            pixels[i - 2] = (byte)Math.Min(255, pixels[i - 2] + lack);
+            pixels[i - 1] = (byte)Math.Min(255, pixels[i - 1] + lack);
+            pixels[i] = 255;
+        }
+        return clear
+            ? SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, width, height, BitmapAlphaMode.Premultiplied)
+            : bitmap;
+    }
+
+    /// <summary>
+    /// A picture to send, decoded once (<see cref="UprightAsync"/>), and how it stands upright: each
+    /// step of PhotoSender draws it from here, upright, at its side and quality. Memory only; it
+    /// goes when the photo is made.
+    /// </summary>
+    public sealed class Upright : IDisposable
+    {
+        private readonly SoftwareBitmap _bitmap;
+        private readonly BitmapRotation _rotation;
+        private readonly BitmapFlip _flip;
+
+        internal Upright(SoftwareBitmap bitmap, BitmapRotation rotation, BitmapFlip flip)
+        {
+            _bitmap = bitmap;
+            _rotation = rotation;
+            _flip = flip;
+        }
+
+        /// <summary>PhotoSender.Encode: upright, its long side at most <paramref name="side"/> px, at <paramref name="quality"/>.</summary>
+        public Task<byte[]?> EncodeAsync(int side, int quality, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            (int w, int h) = PhotoRules.FitLongSide(_bitmap.PixelWidth, _bitmap.PixelHeight, side);
+            return EncodeJpegAsync(_bitmap, quality, w, h, _rotation, _flip);
+        }
+
+        public void Dispose() => _bitmap.Dispose();
     }
 
     /// <summary>The pixels copied into an image the screen shows (UI thread); the bitmap may go afterwards.</summary>
