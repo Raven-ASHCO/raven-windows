@@ -143,19 +143,20 @@ internal sealed class YourPictureCard
             _vm.KeepPicture();
             FocusLater(_remove);
         };
+        // An async handler that throws would end the app: all of it is inside the catch.
         go.Click += async (_, _) =>
         {
             try
             {
                 await _vm.RemoveAsync();
+                // After a removal the keyboard goes back to Choose photo.
+                FocusLater(_choose);
             }
             catch (Exception ex)
             {
                 // A lock: the Locked screen shows (the card knows nothing any more).
                 Debug.WriteLine("Raven: picture.clear: " + ex.Message);
             }
-            // After a removal the keyboard goes back to Choose photo.
-            FocusLater(_choose);
         };
         _question.KeyDown += (_, e) =>
         {

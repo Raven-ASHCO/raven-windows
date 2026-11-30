@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -83,16 +84,24 @@ internal sealed class PhotoSendDialog : ContentDialog
             _ = ShowPhotoAsync();
         };
         Closed += (_, _) => _image.Source = null; // its pixels go with it
+        // An async handler that throws would end the app: all of it is inside the catch.
         PrimaryButtonClick += async (_, args) =>
         {
-            ContentDialogButtonClickDeferral deferral = args.GetDeferral();
             try
             {
-                args.Cancel = !await SendAsync();
+                ContentDialogButtonClickDeferral deferral = args.GetDeferral();
+                try
+                {
+                    args.Cancel = !await SendAsync();
+                }
+                finally
+                {
+                    deferral.Complete();
+                }
             }
-            finally
+            catch (Exception ex)
             {
-                deferral.Complete();
+                Debug.WriteLine("Raven: the send sheet: " + ex.Message);
             }
         };
     }
