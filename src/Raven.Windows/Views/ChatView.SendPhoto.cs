@@ -59,12 +59,20 @@ public sealed partial class ChatView
     /// <summary>A photo can go to the open friend now.</summary>
     private bool CanSendPhoto => PhotoAnswered && _photoSend!.Photos;
 
-    /// <summary>The + button's name and tooltip ("Send a photo"); called once by the constructor.</summary>
+    /// <summary>
+    /// The + button's name and tooltip ("Send a photo"), and a drop on the message box; called once
+    /// by the constructor. The box takes no drop itself (AllowDrop off, so a file never becomes
+    /// words), and its own drag handling may mark the events handled before they reach the chat:
+    /// the photo handlers hear them on the box all the same. They mark them handled at once, so the
+    /// chat's own handlers do not run a second time.
+    /// </summary>
     private void SetUpPhotoSend()
     {
         string attach = WindowsText.Get("windows.photo.attach");
         AutomationProperties.SetName(AttachButton, attach);
         ToolTipService.SetToolTip(AttachButton, attach);
+        Composer.AddHandler(UIElement.DragOverEvent, new DragEventHandler(OnPhotoDragOver), true);
+        Composer.AddHandler(UIElement.DropEvent, new DragEventHandler(OnPhotoDrop), true);
     }
 
     /// <summary>Another friend: no answer yet, and the + button hides until it comes.</summary>
@@ -147,8 +155,8 @@ public sealed partial class ChatView
     // ------------------------------------------------------------------ a drop on the chat
 
     /// <summary>
-    /// A drag over the chat: a file or image data is taken where the engine answered for this
-    /// friend; words and links never (the composer takes no drop either).
+    /// A drag over the chat or the message box: a file or image data is taken where the engine
+    /// answered for this friend; words and links never (the box itself takes no drop either).
     /// </summary>
     private void OnPhotoDragOver(object sender, DragEventArgs e)
     {
