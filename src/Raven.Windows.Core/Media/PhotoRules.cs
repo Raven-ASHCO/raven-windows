@@ -437,8 +437,8 @@ public static class PhotoRules
     /// <summary>
     /// How a picture whose metadata says <paramref name="exif"/> (EXIF orientation, 1 to 8) stands
     /// upright: mirrored left to right first when <c>Mirror</c>, then turned clockwise by
-    /// <c>Degrees</c> (the order of a WIC transform: flip, then rotation). Any other value: as it is.
-    /// What goes to a friend is drawn upright and carries no orientation of its own.
+    /// <c>Degrees</c> (as <see cref="StandUpright{T}"/> does it). Any other value: as it is. What goes
+    /// to a friend is drawn upright and carries no orientation of its own.
     /// </summary>
     public static (int Degrees, bool Mirror) Orientation(int exif) => exif switch
     {
@@ -456,7 +456,8 @@ public static class PhotoRules
     /// Pixels (one value each, row after row from the top) stood upright as <see cref="Orientation"/>
     /// says: mirrored left to right first when <paramref name="mirror"/>, then turned clockwise by
     /// <paramref name="degrees"/> (0, 90, 180 or 270; any other value turns nothing). Turned a
-    /// quarter, the width and the height change places. What Move and zoom shows and cuts.
+    /// quarter, the width and the height change places. What a photo to send is drawn from, and what
+    /// Move and zoom shows and cuts: both stand upright this one way.
     /// </summary>
     public static T[] StandUpright<T>(ReadOnlySpan<T> pixels, int width, int height, int degrees, bool mirror, out int uprightWidth, out int uprightHeight)
     {

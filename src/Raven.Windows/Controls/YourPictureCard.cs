@@ -315,7 +315,7 @@ internal sealed class YourPictureCard
                 if (image is not null && session.Media.StillCurrent(generation))
                 {
                     using Pixels.Upright? upright = await Pixels.UprightAsync(image, PictureRules.WorkSide);
-                    if (upright is not null && session.Media.StillCurrent(generation)) photo = await upright.StandAsync();
+                    if (upright is not null && session.Media.StillCurrent(generation)) photo = upright.Crop();
                 }
             }
             catch (Exception ex)

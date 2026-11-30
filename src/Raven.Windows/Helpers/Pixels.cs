@@ -79,8 +79,7 @@ internal static class Pixels
     /// in memory only, no thumbnail: what Save writes and what a photo to send is made of. Null
     /// when it could not be encoded. The caller makes it bare (JpegCheck) before it goes anywhere.
     /// </summary>
-    public static async Task<byte[]?> EncodeJpegAsync(SoftwareBitmap bitmap, int quality, int width = 0, int height = 0,
-        BitmapRotation rotation = BitmapRotation.None, BitmapFlip flip = BitmapFlip.None)
+    public static async Task<byte[]?> EncodeJpegAsync(SoftwareBitmap bitmap, int quality, int width = 0, int height = 0)
     {
         try
         {
@@ -91,15 +90,13 @@ internal static class Pixels
             };
             BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream, options);
             encoder.SetSoftwareBitmap(bitmap);
-            // Scaled, then mirrored, then turned (the order of a WIC transform).
+            // Only scaled: the pixels stand upright already (StandUprightAsync), never turned here.
             if (width > 0 && height > 0 && (width != bitmap.PixelWidth || height != bitmap.PixelHeight))
             {
                 encoder.BitmapTransform.ScaledWidth = (uint)width;
                 encoder.BitmapTransform.ScaledHeight = (uint)height;
                 encoder.BitmapTransform.InterpolationMode = BitmapInterpolationMode.Fant;
             }
-            encoder.BitmapTransform.Flip = flip;
-            encoder.BitmapTransform.Rotation = rotation;
             encoder.IsThumbnailGenerated = false;
             await encoder.FlushAsync();
             if (stream.Size == 0 || stream.Size > int.MaxValue) return null;
@@ -123,8 +120,9 @@ internal static class Pixels
     /// format whose header was read, <see cref="DecoderOf"/>; never one Windows picks from the
     /// bytes) only when that decoder reads no more than the header said (ImageHead.Matches), its
     /// first frame, at most <paramref name="longSide"/> px on its long side, in sRGB, its clear
-    /// parts on white (a JPEG has none). Null when it could not be. Memory only; nothing of its file
-    /// (its name, its metadata) goes further than its pixels and how it stands upright.
+    /// parts on white (a JPEG has none), stood upright as its orientation says. Null when it could
+    /// not be. Memory only; nothing of its file (its name, its metadata) goes further than its
+    /// pixels and how it stands upright.
     /// </summary>
     public static async Task<Upright?> UprightAsync(CheckedImage image, int longSide)
     {
@@ -149,13 +147,39 @@ internal static class Pixels
             (int degrees, bool mirror) = PhotoRules.Orientation(await OrientationAsync(decoder));
             SoftwareBitmap flat = OnWhite(decoded);
             if (!ReferenceEquals(flat, decoded)) decoded.Dispose();
-            return new Upright(flat, degrees, mirror);
+            if (degrees == 0 && !mirror) return new Upright(flat);
+            using (flat)
+            {
+                return new Upright(await StandUprightAsync(flat, degrees, mirror));
+            }
         }
         catch (Exception ex)
         {
             Debug.WriteLine("Raven: a picture to send could not be read: " + ex.Message);
             return null;
         }
+    }
+
+    /// <summary>
+    /// The pixels stood upright by PhotoRules.StandUpright (the tested turn: the mirror, then the
+    /// turn; off the UI thread), as a bitmap of their own. A photo to send and Move and zoom stand
+    /// upright by this one way, never by the encoder's transform, whose order of mirror and turn
+    /// would decide orientations 5 and 7.
+    /// </summary>
+    private static async Task<SoftwareBitmap> StandUprightAsync(SoftwareBitmap bitmap, int degrees, bool mirror)
+    {
+        int width = bitmap.PixelWidth;
+        int height = bitmap.PixelHeight;
+        var stored = new byte[4 * width * height];
+        bitmap.CopyToBuffer(stored.AsBuffer());
+        (byte[] Pixels, int Width, int Height) upright = await Task.Run(() =>
+        {
+            uint[] stood = PhotoRules.StandUpright<uint>(MemoryMarshal.Cast<byte, uint>(stored.AsSpan()), width, height, degrees, mirror,
+                out int w, out int h);
+            return (MemoryMarshal.AsBytes(stood.AsSpan()).ToArray(), w, h);
+        });
+        return SoftwareBitmap.CreateCopyFromBuffer(upright.Pixels.AsBuffer(), BitmapPixelFormat.Bgra8, upright.Width, upright.Height,
+            BitmapAlphaMode.Premultiplied);
     }
 
     /// <summary>
@@ -218,58 +242,33 @@ internal static class Pixels
     }
 
     /// <summary>
-    /// A picture to send, decoded once (<see cref="UprightAsync"/>), and how it stands upright: each
-    /// step of PhotoSender draws it from here, upright, at its side and quality. Memory only; it
-    /// goes when the photo is made.
+    /// A picture to send, decoded once and stood upright (<see cref="UprightAsync"/>): each step of
+    /// PhotoSender draws it from here at its side and quality. Memory only; it goes when the photo
+    /// is made.
     /// </summary>
     public sealed class Upright : IDisposable
     {
         private readonly SoftwareBitmap _bitmap;
-        private readonly int _degrees;
-        private readonly bool _mirror;
 
-        /// <param name="degrees">Turned this far clockwise (0, 90, 180 or 270) after the mirror, to stand upright (PhotoRules.Orientation).</param>
-        internal Upright(SoftwareBitmap bitmap, int degrees, bool mirror)
-        {
-            _bitmap = bitmap;
-            _degrees = degrees;
-            _mirror = mirror;
-        }
+        /// <param name="bitmap">Its pixels, upright already.</param>
+        internal Upright(SoftwareBitmap bitmap) => _bitmap = bitmap;
 
         /// <summary>PhotoSender.Encode: upright, its long side at most <paramref name="side"/> px, at <paramref name="quality"/>.</summary>
         public Task<byte[]?> EncodeAsync(int side, int quality, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             (int w, int h) = PhotoRules.FitLongSide(_bitmap.PixelWidth, _bitmap.PixelHeight, side);
-            BitmapRotation rotation = _degrees switch
-            {
-                90 => BitmapRotation.Clockwise90Degrees,
-                180 => BitmapRotation.Clockwise180Degrees,
-                270 => BitmapRotation.Clockwise270Degrees,
-                _ => BitmapRotation.None,
-            };
-            return EncodeJpegAsync(_bitmap, quality, w, h, rotation, _mirror ? BitmapFlip.Horizontal : BitmapFlip.None);
+            return EncodeJpegAsync(_bitmap, quality, w, h);
         }
 
-        /// <summary>
-        /// Its pixels stood upright (PhotoRules.StandUpright: the mirror, then the turn, off the UI
-        /// thread), as Move and zoom shows and cuts them. UI thread: the window's image is made here.
-        /// </summary>
-        public async Task<CropPhoto> StandAsync()
+        /// <summary>Its pixels, upright, as Move and zoom shows and cuts them. UI thread: the window's image is made here.</summary>
+        public CropPhoto Crop()
         {
             int width = _bitmap.PixelWidth;
             int height = _bitmap.PixelHeight;
-            var stored = new byte[4 * width * height];
-            _bitmap.CopyToBuffer(stored.AsBuffer());
-            int degrees = _degrees;
-            bool mirror = _mirror;
-            (byte[] Pixels, int Width, int Height) upright = await Task.Run(() =>
-            {
-                uint[] stood = PhotoRules.StandUpright<uint>(MemoryMarshal.Cast<byte, uint>(stored.AsSpan()), width, height, degrees, mirror,
-                    out int w, out int h);
-                return (MemoryMarshal.AsBytes(stood.AsSpan()).ToArray(), w, h);
-            });
-            return new CropPhoto(upright.Pixels, upright.Width, upright.Height);
+            var pixels = new byte[4 * width * height];
+            _bitmap.CopyToBuffer(pixels.AsBuffer());
+            return new CropPhoto(pixels, width, height);
         }
 
         public void Dispose() => _bitmap.Dispose();
