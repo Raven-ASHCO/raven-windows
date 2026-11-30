@@ -499,6 +499,14 @@ would feel foreign. What changed from the earlier look, and how:
 
 ## Unverified (could not be checked on the Mac this was written on)
 
+- **Round W3 (the small findings of the review of round W2, 2026-11-30) was never compiled or
+  run either.** Checked by reading the diff as a compiler would and by Python mirrors of the
+  header reader (the format each head names) and of the upright turn. CI's Windows job is the
+  first run of its two new tests (`ImageHeaderTests`). To see on Windows: a Save stopped by a lock
+  or a failed encode leaves no empty file, and a file chosen to be replaced keeps its bytes; a
+  drop on the message box; a photo with EXIF orientation 5 or 7 goes upright; an AVIF photo is
+  read by the HEIF decoder or refused with the existing sentence; a right to left caption in the
+  send sheet; Enter in Move and zoom is Use this picture.
 - **Round W2 (the photo and picture screens, 2026-11-30) was never compiled or run.** No .NET
   SDK on the Mac it was written on: no build, no test run, no screenshots. Checked by reading the
   diff as a compiler would (names, types, nullability, usings, styles), by Python scripts (brackets,
