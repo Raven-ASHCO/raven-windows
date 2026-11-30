@@ -45,7 +45,16 @@ public sealed class MediaKeeper<TImage>
         Dropped?.Invoke();
     }
 
-    public void Unlock() => IsLocked = false;
+    /// <summary>
+    /// Unlocked again. The generation moves on here too, so work whose generation was read while
+    /// locked keeps nothing after the unlock either (defence in depth: the engine refuses reads
+    /// while locked).
+    /// </summary>
+    public void Unlock()
+    {
+        IsLocked = false;
+        Generation++;
+    }
 
     /// <summary>Not locked, and no lock came since <paramref name="generation"/> was read.</summary>
     public bool StillCurrent(long generation) => !IsLocked && generation == Generation;

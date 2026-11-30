@@ -49,8 +49,12 @@ scripts only; CI's Windows job is its first build.
 - **Tor in the package:** `raven-tor-helper.exe` ships next to `raven-node.exe` (raven-node built
   with its `tor` feature), so friends on other networks are reached through Tor. The package has not
   been built on Windows since.
-- **Lock:** a lock from the terminal app or another program now shows the Locked screen at once
-  (the poll says locked), as Lock now does.
+- **Lock:** a lock from any source shows the Locked screen before the app asks the engine anything
+  more: Lock now, the tray, Settings, the terminal app or another program (the poll says locked),
+  or a call answered `PROFILE_LOCKED`. Every open dialog and popup closes first. The Locked screen
+  then asks which lock holds Raven: under Lock v2 (`profile.state` says `lock_v2`; lab builds only
+  so far, the gate is shut in release builds) its Unlock is `lock.unlock`, with the Raven
+  passphrase, never `privacy.unlock`, and an Unlock that leaves Raven locked says so.
 
 ## Layout
 
@@ -473,8 +477,9 @@ would feel foreign. What changed from the earlier look, and how:
     the background program's counts; Lock (Lock v2: Lock now keeps the background program running
     without its keys, then the Locked screen asks for the Raven passphrase; `PASSPHRASE_WRONG`,
     `PASSPHRASE_NEEDED`, `UNLOCK_WAIT` show the engine's words); Updates (read-only; installing stays
-    in the terminal). The app opens on the Locked screen when `lock.state` says locked, and the
-    tray's "Lock now" uses Lock v2 when the running background program serves it.
+    in the terminal). The app opens on the Locked screen when `profile.state` says locked
+    (with `lock_v2` for Lock v2) or `lock.state` says locked, and the tray's "Lock now" uses Lock
+    v2 when the running background program serves it.
   - Every text is in `strings.en.json` (`network.*`, `security.*`, `lock.*`, `updates.*`); every
     control has a Narrator name; nothing animates except a progress ring while the engine answers
     (hidden with reduced motion).

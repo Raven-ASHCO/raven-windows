@@ -185,7 +185,8 @@ public sealed partial class MockRaven : IRavenEngine
             {
                 return RavenEnvelope.Failure(RavenErrorCodes.BadRequest, Loc.Get("error.badRequest"), e.Message);
             }
-            catch (Exception e) when (e is InvalidOperationException or FormatException or ArgumentException)
+            catch (Exception e) when (e is InvalidOperationException or FormatException or ArgumentException
+                                       or System.IO.IOException or UnauthorizedAccessException)
             {
                 return RavenEnvelope.Failure(RavenErrorCodes.Internal, Loc.Get("error.internal"), e.Message);
             }

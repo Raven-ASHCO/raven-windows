@@ -172,6 +172,27 @@ public sealed class MockMediaTests
         Assert.AreEqual(RavenErrorCodes.AttachmentTooBig, tooBig.Code);
     }
 
+    /// <summary>Review W1, L6: a staged path the mock cannot read or delete is an engine error, never a bare exception.</summary>
+    [TestMethod]
+    public async Task AStagedPathThatCannotBeRead_IsAnEngineError()
+    {
+        (MockRaven engine, _) = Media();
+        byte[] preview = MockRaven.DemoImage("demo-photo-1-preview.jpg");
+        string path = await engine.AttachmentsStageAsync();
+        File.Delete(path);
+        Directory.CreateDirectory(path); // a folder where the file was: reading and deleting it fail
+        try
+        {
+            RavenException refused = await Assert.ThrowsExactlyAsync<RavenException>(
+                () => engine.AttachmentsSendPhotoAsync(MockRaven.AliAddress, path, "", Convert.ToBase64String(preview), 1200, 1600));
+            Assert.AreEqual(RavenErrorCodes.AttachmentTooBig, refused.Code, "nothing was read");
+        }
+        finally
+        {
+            Directory.Delete(path);
+        }
+    }
+
     /// <summary>The demo's photo from Ali: offered, three pieces, ready; a right to left caption.</summary>
     [TestMethod]
     public async Task AFriendsPhoto_IsOffered_ComesInPieces_AndTurnsReady()

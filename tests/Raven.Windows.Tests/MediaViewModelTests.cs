@@ -319,9 +319,12 @@ public sealed class MediaViewModelTests
         Assert.AreEqual(0, keeper.Bubbles.Count);
         Assert.IsTrue(keeper.Pictures.IsEmpty, "the previews go too");
         Assert.IsFalse(keeper.MaySave(before), "Save writes nothing while locked");
-        Assert.IsFalse(keeper.KeepBubble("p1", "photo", 40, keeper.Generation), "nothing is kept while locked");
+        long whileLocked = keeper.Generation;
+        Assert.IsFalse(keeper.KeepBubble("p1", "photo", 40, whileLocked), "nothing is kept while locked");
 
         keeper.Unlock();
+        Assert.IsFalse(keeper.MaySave(whileLocked), "work that began while locked keeps nothing after the unlock either");
+        Assert.IsFalse(keeper.KeepBubble("p1", "photo", 40, whileLocked));
         Assert.IsFalse(keeper.MaySave(before), "a save that began before the lock writes nothing");
         Assert.IsFalse(keeper.KeepBubble("p1", "photo", 40, before), "a decode that began before the lock keeps nothing");
         long now = keeper.Generation;

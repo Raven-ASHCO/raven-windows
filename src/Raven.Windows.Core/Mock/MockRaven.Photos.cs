@@ -292,10 +292,24 @@ public sealed partial class MockRaven
                 $"raven-mock-stage-{Environment.ProcessId}-{Guid.NewGuid():N}"));
             Directory.CreateDirectory(dir);
             _stageDir = dir;
+            // The folder goes with the process (tests make many mocks; review W1, N1).
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteStage(dir);
         }
         string path = Path.Combine(_stageDir, "staged-" + (++_nextMediaId).ToString(System.Globalization.CultureInfo.InvariantCulture));
         File.WriteAllBytes(path, Array.Empty<byte>());
         return Obj(("path", path));
+    }
+
+    private static void DeleteStage(string dir)
+    {
+        try
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Left for the system's own clean up of temporary files.
+        }
     }
 
     private JsonObject SendPhoto(JsonObject a)
@@ -310,7 +324,7 @@ public sealed partial class MockRaven
         {
             bytes = File.ReadAllBytes(path);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             bytes = Array.Empty<byte>();
         }
@@ -318,9 +332,9 @@ public sealed partial class MockRaven
         {
             File.Delete(path);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // Gone already.
+            // Gone already, or not ours to delete.
         }
 
         Friend friend = FindFriend(ReqString(a, "address"));
