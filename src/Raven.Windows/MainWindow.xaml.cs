@@ -56,6 +56,7 @@ public sealed partial class MainWindow : Window
 
         AppWindow.Closing += OnClosing;
         VisibilityChanged += (_, e) => OnVisibilityChanged(e.Visible);
+        _session.LockSeen += OnLockSeen;
     }
 
     public XamlRoot? DialogRoot => Root.XamlRoot;
@@ -306,6 +307,27 @@ public sealed partial class MainWindow : Window
         _session.ResetAfterErase();
         _shell?.SetActive(false);
         ShowWelcome();
+    }
+
+    /// <summary>
+    /// The poll found Raven locked from elsewhere (the terminal app, the tray): the Locked screen
+    /// at once, with the Lock v2 state when Lock v2 holds it. Only while the chats are shown.
+    /// </summary>
+    private async void OnLockSeen()
+    {
+        if (_shell is null) return;
+        _session.StopPolling();
+        LockState? lockV2 = null;
+        try
+        {
+            lockV2 = await _session.RefreshLockAsync();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Raven: lock.state after a lock was seen: " + ex.Message);
+        }
+        if (_shell is null) return;
+        ShowLocked(lockV2 is { Locked: true } ? lockV2 : null);
     }
 
     /// <param name="lockV2">The Lock v2 state when Lock v2 locked Raven; null for a `raven lock`.</param>
