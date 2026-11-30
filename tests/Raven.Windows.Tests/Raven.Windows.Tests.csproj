@@ -23,6 +23,15 @@
     <ProjectReference Include="..\..\src\Raven.Windows.Core\Raven.Windows.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!--
+      The JPEG fixtures of JpegCheckTests: the same files as the Linux app's tests/fixtures/jpeg
+      (demo pictures only), embedded so the tests read them from this assembly.
+    -->
+    <None Remove="Fixtures\**" />
+    <EmbeddedResource Include="Fixtures\Jpeg\*.jpg" LogicalName="Raven.Tests.Jpeg.%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+
   <!--
     EngineTests call the real raven_client.dll on a throwaway profile with the file-backed
     secret stores, which only a debug build of the engine accepts (release builds refuse them):
