@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Raven.Windows.Core.Engine;
@@ -134,6 +135,45 @@ public sealed class PictureRulesTests
         s.Clear();
         Assert.IsTrue(s.IsEmpty);
         Assert.AreEqual(0L, s.Bytes);
+    }
+
+    /// <summary>The store's limit counts every image the avatars hold: the previews too, until they go.</summary>
+    [TestMethod]
+    public void TheStoreCountsThePreviewsToo()
+    {
+        PictureOwner ali = PictureOwner.Friend("a");
+        PictureOwner mina = PictureOwner.Friend("m");
+        var s = new PictureStore<string>(100);
+        s.InsertPreview("ali-small", ali, 1, 4);
+        Assert.AreEqual(4L, s.Bytes);
+        s.InsertPreview("ali-small", ali, 1, 4);
+        Assert.AreEqual(4L, s.Bytes, "the same preview again is counted once");
+        // A picture over the limit with the preview: the picture looked at longest ago goes, never a preview.
+        s.Insert("mina", mina, 3, 192, 60);
+        IReadOnlyList<PictureOwner> gone = s.Insert("ali", ali, 1, 192, 40);
+        CollectionAssert.AreEqual(new[] { mina }, gone.ToArray());
+        Assert.AreEqual(44L, s.Bytes);
+        Assert.IsTrue(s.TryPreview(ali, 1, out _));
+        // Another seq: its preview goes with the old picture.
+        s.Insert("ali2", ali, 2, 192, 40);
+        Assert.IsFalse(s.TryPreview(ali, 1, out _));
+        Assert.AreEqual(40L, s.Bytes);
+        s.InsertPreview("ali2-small", ali, 2, 4);
+        s.Keep(new Dictionary<PictureOwner, long>());
+        Assert.AreEqual(0L, s.Bytes, "a member gone takes its preview's bytes too");
+        s.InsertPreview("mina-small", mina, 3, 4);
+        s.Forget(mina);
+        Assert.AreEqual(0L, s.Bytes);
+        s.InsertPreview("mina-small", mina, 3, 4);
+        s.Clear();
+        Assert.AreEqual(0L, s.Bytes);
+
+        var keeper = new MediaKeeper<string>(bubbleLimit: 100, pictureLimit: 100);
+        long generation = keeper.Generation;
+        Assert.IsTrue(keeper.KeepPicturePreview("ali-small", ali, 1, 4, generation));
+        keeper.Lock();
+        Assert.IsFalse(keeper.KeepPicturePreview("ali-small", ali, 1, 4, generation), "a lock that came while it was decoded keeps nothing");
+        Assert.IsTrue(keeper.Pictures.IsEmpty);
     }
 
     [TestMethod]

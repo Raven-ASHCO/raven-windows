@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
@@ -52,6 +53,7 @@ public sealed partial class ShellPage : UserControl
 
         YouAvatarHost.Content = _youAvatar.Root;
         _youAvatar.SetYou(Loc.Get("you.title"));
+        _session.Avatars.ShowMine(_youAvatar); // your picture, once you set one
         FriendsHeaderText.Text = Loc.Get("home.friends").ToUpperInvariant();
         GroupsHeaderText.Text = Loc.Get("home.groups").ToUpperInvariant();
 
@@ -87,6 +89,7 @@ public sealed partial class ShellPage : UserControl
         UpdateYou();
         UpdateLabBar();
         UpdateBrand(RavenSession.NowMs);
+        _ = LoadMyPictureAsync();
 
         await RefreshContactsAsync();
         await RefreshGroupsAsync();
@@ -124,6 +127,19 @@ public sealed partial class ShellPage : UserControl
     public void OnLocked()
     {
         _chat?.DropImages();
+    }
+
+    /// <summary>Your picture (picture.mine): your avatars follow it. Pictures off (NOT_AVAILABLE_YET) or any failure: letters only.</summary>
+    private async Task LoadMyPictureAsync()
+    {
+        try
+        {
+            _session.Avatars.SetMine(await _session.Engine.PictureMineAsync());
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Raven: picture.mine: " + ex.Message);
+        }
     }
 
     /// <summary>Settings &gt; Privacy &gt; Erase removed Raven's data (privacy.erase): the window starts over at Welcome.</summary>
@@ -673,6 +689,7 @@ public sealed partial class ShellPage : UserControl
             }
             // Counted by the engine: read here or in the terminal app, and kept across restarts.
             row.SetUnread(contact.Unread);
+            _session.Avatars.ShowFriend(row.Avatar, contact);
 
             // Keep the engine's order in the pane.
             int current = Nav.MenuItems.IndexOf(row.Item);
@@ -697,8 +714,11 @@ public sealed partial class ShellPage : UserControl
         foreach (string gone in _rows.Keys.Where(a => !seen.Contains(a)).ToList())
         {
             Nav.MenuItems.Remove(_rows[gone].Item);
+            _session.Avatars.Forget(_rows[gone].Avatar);
             _rows.Remove(gone);
         }
+        // A friend no longer verified, blocked or removed takes their picture out of memory.
+        _session.Avatars.KeepOnly(contacts);
 
         ApplySearch();
         if (_rows.Count == 0 && Body.Content is not (NetworkPage or NetworkCheckPage or SecurityPage or SettingsPage or GroupChatView)) ShowEmptyState();
@@ -948,6 +968,22 @@ public sealed partial class ShellPage : UserControl
             case EventKinds.Attachment:
                 // A photo's state and progress (W1 review L3): its row in the open chat follows.
                 _chat?.OnAttachment(e);
+                break;
+
+            case EventKinds.Picture when e.Address is not null:
+                // A friend's picture members changed (W1 review L3): their avatars follow at once.
+                if (_rows.TryGetValue(e.Address, out FriendRow? pictured))
+                {
+                    pictured.Contact.Picture = e.Picture;
+                    pictured.Contact.MyPicture = e.MyPicture;
+                    _session.Avatars.ShowFriend(pictured.Avatar, pictured.Contact);
+                    if (e.Address == _selectedAddress) _chat?.UpdateContact(pictured.Contact);
+                }
+                break;
+
+            case EventKinds.PictureMine when e.Mine is not null:
+                // Your picture or its counts changed: your avatars follow.
+                _session.Avatars.SetMine(e.Mine);
                 break;
 
             case EventKinds.GroupMessage when e.Group is not null:

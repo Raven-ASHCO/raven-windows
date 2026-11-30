@@ -111,9 +111,10 @@ public static class PictureRules
 /// <summary>
 /// The pictures the screens show, decoded: in memory only. Kept by owner and seq; the small
 /// preview and the picture itself apart, each under the seq it was read for. Another seq, or no
-/// member any more, and both go. At most a limit of bytes of pixels: when a new picture would go
-/// over, the ones looked at longest ago go first (their avatars read it again when next in sight).
-/// Not thread safe: the UI thread owns it.
+/// member any more, and both go. At most a limit of bytes of pixels, the previews counted too:
+/// when a new picture would go over, the pictures looked at longest ago go first (their avatars
+/// show the preview or the letter until their picture is read again); a preview (at most 64 px a
+/// side) is never let go of to make room. Not thread safe: the UI thread owns it.
 /// </summary>
 public sealed class PictureStore<TValue>
 {
@@ -125,6 +126,7 @@ public sealed class PictureStore<TValue>
     /// <summary>Pictures whose bytes failed the checks, by the seq that failed: the letter shows, and they are not read again.</summary>
     private readonly Dictionary<PictureOwner, long> _refused = new();
     private readonly Dictionary<PictureOwner, long> _costs = new();
+    private readonly Dictionary<PictureOwner, long> _previewCosts = new();
     /// <summary>The one looked at longest ago first.</summary>
     private readonly List<PictureOwner> _order = new();
 
@@ -173,7 +175,7 @@ public sealed class PictureStore<TValue>
     {
         RemoveImage(owner);
         _refused.Remove(owner);
-        if (_previews.TryGetValue(owner, out Kept? preview) && preview.Seq != seq) _previews.Remove(owner);
+        if (_previews.TryGetValue(owner, out Kept? preview) && preview.Seq != seq) RemovePreview(owner);
         if (cost > _limit) return Array.Empty<PictureOwner>();
         var gone = new List<PictureOwner>();
         while (Bytes + cost > _limit && _order.Count > 0)
@@ -188,10 +190,14 @@ public sealed class PictureStore<TValue>
         return gone;
     }
 
-    public void InsertPreview(TValue value, PictureOwner owner, long seq)
+    /// <summary>Keep a picture's preview, its <paramref name="cost"/> in bytes of pixels counted in <see cref="Bytes"/>.</summary>
+    public void InsertPreview(TValue value, PictureOwner owner, long seq, long cost = 0)
     {
         if (_images.TryGetValue(owner, out Kept? image) && image.Seq != seq) RemoveImage(owner);
+        RemovePreview(owner);
         _previews[owner] = new Kept(seq, value, 0);
+        _previewCosts[owner] = Math.Max(cost, 0);
+        Bytes += Math.Max(cost, 0);
     }
 
     /// <summary>Its bytes are no picture Raven shows.</summary>
@@ -205,7 +211,7 @@ public sealed class PictureStore<TValue>
     public void Forget(PictureOwner owner)
     {
         RemoveImage(owner);
-        _previews.Remove(owner);
+        RemovePreview(owner);
         _refused.Remove(owner);
     }
 
@@ -215,7 +221,7 @@ public sealed class PictureStore<TValue>
         foreach (PictureOwner owner in _images.Where(p => !members.TryGetValue(p.Key, out long seq) || seq != p.Value.Seq).Select(p => p.Key).ToList())
             RemoveImage(owner);
         foreach (PictureOwner owner in _previews.Where(p => !members.TryGetValue(p.Key, out long seq) || seq != p.Value.Seq).Select(p => p.Key).ToList())
-            _previews.Remove(owner);
+            RemovePreview(owner);
         foreach (PictureOwner owner in _refused.Where(p => !members.TryGetValue(p.Key, out long seq) || seq != p.Value).Select(p => p.Key).ToList())
             _refused.Remove(owner);
     }
@@ -227,8 +233,15 @@ public sealed class PictureStore<TValue>
         _previews.Clear();
         _refused.Clear();
         _costs.Clear();
+        _previewCosts.Clear();
         _order.Clear();
         Bytes = 0;
+    }
+
+    private void RemovePreview(PictureOwner owner)
+    {
+        _previews.Remove(owner);
+        if (_previewCosts.Remove(owner, out long cost)) Bytes -= cost;
     }
 
     private void RemoveImage(PictureOwner owner)

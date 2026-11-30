@@ -95,6 +95,14 @@ public sealed class MediaKeeper<TImage>
         return Pictures.TryImage(owner, seq, out _);
     }
 
+    /// <summary>Keeps an avatar's decoded preview (its bytes of pixels counted), unless a lock came while it was decoded. True when the store holds it now.</summary>
+    public bool KeepPicturePreview(TImage image, PictureOwner owner, long seq, long cost, long generation)
+    {
+        if (!StillCurrent(generation)) return false;
+        Pictures.InsertPreview(image, owner, seq, cost);
+        return Pictures.TryPreview(owner, seq, out _);
+    }
+
     /// <summary>Save asks this right before it writes the copy: nothing is written while locked, or after a lock that came during the save.</summary>
     public bool MaySave(long generation) => StillCurrent(generation);
 

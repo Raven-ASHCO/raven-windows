@@ -17,11 +17,15 @@ namespace Raven.Windows.Controls;
 /// the presence dot (in touch / waiting / none). Honest motion only: the dot blinks when presence
 /// changes, a ring grows once on a retry, and an "in touch" dot breathes slowly (a halo behind it)
 /// while that is true and the window is shown. Decorative for Narrator: the row says it all.
+/// A friend's picture, or yours, fills the circle over the letter when there is one
+/// (Services/AvatarPictures); the letter shows again when it goes.
 /// </summary>
 public sealed class Avatar
 {
     private readonly Border _circle;
     private readonly TextBlock _initial;
+    private readonly ImageBrush _pictureBrush = new() { Stretch = Stretch.UniformToFill };
+    private readonly Ellipse _picture;
     private readonly Ellipse? _dot;
     private readonly Ellipse? _halo;
     private readonly Ellipse? _ring;
@@ -40,6 +44,15 @@ public sealed class Avatar
         _circle = new Border { Child = _initial };
         Root = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
         Root.Children.Add(_circle);
+        _picture = new Ellipse
+        {
+            Width = size,
+            Height = size,
+            Fill = _pictureBrush,
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+        };
+        Root.Children.Add(_picture);
         AutomationProperties.SetAccessibilityView(Root, AccessibilityView.Raw);
         if (withDot)
         {
@@ -84,6 +97,13 @@ public sealed class Avatar
     }
 
     public Grid Root { get; }
+
+    /// <summary>A picture in the circle over the letter (one the memory holds); null: the letter.</summary>
+    public void SetPicture(ImageSource? image)
+    {
+        _pictureBrush.ImageSource = image;
+        _picture.Visibility = image is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     /// <summary>A friend or a member: the colour from the address, the letter from the name.</summary>
     public void Set(string? address, string name)

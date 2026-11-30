@@ -38,6 +38,7 @@ public sealed class RavenSession
         _pollTimer.Interval = TimeSpan.FromMilliseconds(MotionTokens.PollWindowMs);
         _pollTimer.IsRepeating = true;
         _pollTimer.Tick += (_, _) => _ = PollOnceAsync();
+        Avatars = new AvatarPictures(this);
     }
 
     public IRavenEngine Engine { get; }
@@ -48,6 +49,9 @@ public sealed class RavenSession
     /// whatever its source, and the unlock lets the screens decode again.
     /// </summary>
     public MediaKeeper<ImageSource> Media { get; } = new();
+
+    /// <summary>The pictures in the avatars, friends' and yours (they hold only what <see cref="Media"/> holds).</summary>
+    public AvatarPictures Avatars { get; }
 
     public RavenSettings Settings { get; private set; } = new();
 

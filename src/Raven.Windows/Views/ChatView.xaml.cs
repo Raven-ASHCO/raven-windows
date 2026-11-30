@@ -141,6 +141,7 @@ public sealed partial class ChatView : UserControl
             Messages.Children.Clear();
             _bubbles.Clear();
             _inSight.Clear();
+            _away?.Forget();
             _away = null;
             _newest = null;
             _lastAtMs = null;
@@ -189,6 +190,7 @@ public sealed partial class ChatView : UserControl
         string name = ContactPresenter.DisplayName(contact);
         NameText.Text = name;
         _headerAvatar.Set(contact.Address, name);
+        _session.Avatars.ShowFriend(_headerAvatar, contact); // their picture, while their row carries it
         _headerAvatar.SetPresence(ContactPresenter.DotPresence(contact), animate: false);
         VerifiedText.Text = Loc.Get(contact.Verified ? "home.verified" : "home.notVerified");
         VerifiedText.Style = Ui.Style(contact.Verified ? "RavenMetaSuccessTextStyle" : "RavenMetaWarningTextStyle");
@@ -1086,7 +1088,11 @@ public sealed partial class ChatView : UserControl
         AwayPresenter.Card? card = AwayPresenter.For(_contact, _bubbles.Values.Select(b => b.Message), RavenSession.NowMs);
         if (card is not AwayPresenter.Card shown)
         {
-            if (_away is not null) Messages.Children.Remove(_away.Root);
+            if (_away is not null)
+            {
+                Messages.Children.Remove(_away.Root);
+                _away.Forget();
+            }
             _away = null;
             return;
         }
@@ -1173,6 +1179,7 @@ public sealed partial class ChatView : UserControl
             texts.Children.Add(_held);
 
             _you.SetYou(Loc.Get("you.title"));
+            owner._session.Avatars.ShowMine(_you);
             _envelope = new FontIcon { Glyph = "\uE715", Style = Ui.Style("RavenChipFriendIconStyle"), FontSize = 14 };
             var trio = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetAccessibilityView(trio, AccessibilityView.Raw);
@@ -1230,11 +1237,19 @@ public sealed partial class ChatView : UserControl
             _envelope.Visibility = card.Held is null ? Visibility.Collapsed : Visibility.Visible;
             string name = ContactPresenter.DisplayName(contact);
             _friend.Set(contact.Address, name);
+            _owner._session.Avatars.ShowFriend(_friend, contact);
             _friend.SetPresence(Presences.Waiting, animate: false);
             AutomationProperties.SetName(Root, card.Title + " " + card.Body + (card.Held is null ? string.Empty : " " + card.Held));
         }
 
         public void ShowRetry() => _friend.ShowRetry();
+
+        /// <summary>The card is gone: its avatars hold no picture.</summary>
+        public void Forget()
+        {
+            _owner._session.Avatars.Forget(_you);
+            _owner._session.Avatars.Forget(_friend);
+        }
 
         private async Task ToggleDetailsAsync()
         {

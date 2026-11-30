@@ -59,6 +59,9 @@ public sealed class FriendRow
 
     public string Address { get; }
 
+    /// <summary>The friend's avatar: their picture shows in it (Services/AvatarPictures).</summary>
+    public Avatar Avatar => _avatar;
+
     public NavigationViewItem Item { get; }
 
     public Contact Contact { get; private set; } = new();
