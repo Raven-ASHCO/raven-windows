@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml.Media;
 using Raven.Windows.Core.Engine;
+using Raven.Windows.Core.Media;
 using Raven.Windows.Core.Presentation;
 using Raven.Windows.Helpers;
 
@@ -23,12 +25,15 @@ namespace Raven.Windows.Services;
 public sealed class RavenSession
 {
     private readonly DispatcherQueueTimer _pollTimer;
+    private readonly DispatcherQueue _dispatcher;
     private long _afterSeq;
     private bool _polling;
 
     public RavenSession(IRavenEngine engine, DispatcherQueue dispatcher)
     {
-        Engine = engine;
+        _dispatcher = dispatcher;
+        // Any call answered PROFILE_LOCKED is a lock, whichever page or photo made it.
+        Engine = new LockWatchEngine(engine, OnLockAnswer);
         _pollTimer = dispatcher.CreateTimer();
         _pollTimer.Interval = TimeSpan.FromMilliseconds(MotionTokens.PollWindowMs);
         _pollTimer.IsRepeating = true;
@@ -36,6 +41,13 @@ public sealed class RavenSession
     }
 
     public IRavenEngine Engine { get; }
+
+    /// <summary>
+    /// Every decoded photo and picture the window holds, in memory only (the bubbles, the viewer,
+    /// the avatars). Owned by the UI thread. MainWindow.ShowLocked drops them all at every lock,
+    /// whatever its source, and the unlock lets the screens decode again.
+    /// </summary>
+    public MediaKeeper<ImageSource> Media { get; } = new();
 
     public RavenSettings Settings { get; private set; } = new();
 
@@ -80,6 +92,16 @@ public sealed class RavenSession
 
     /// <summary>A page's op answered PROFILE_LOCKED: the same as the poll seeing it.</summary>
     public void ReportLocked() => LockSeen?.Invoke(false);
+
+    /// <summary>
+    /// An engine call answered PROFILE_LOCKED (LockWatchEngine): on the UI thread at once, from
+    /// another thread (a photo made off it) as soon as the UI thread is free.
+    /// </summary>
+    private void OnLockAnswer()
+    {
+        if (_dispatcher.HasThreadAccess) ReportLocked();
+        else _dispatcher.TryEnqueue(ReportLocked);
+    }
 
     public static long NowMs => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 

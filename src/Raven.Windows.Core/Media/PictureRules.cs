@@ -164,18 +164,28 @@ public sealed class PictureStore<TValue>
         }
     }
 
-    /// <summary>Keep a picture decoded for <paramref name="side"/> px, letting go of the ones looked at longest ago until all fit. One larger than the whole limit is not kept.</summary>
-    public void Insert(TValue value, PictureOwner owner, long seq, int side, long cost)
+    /// <summary>
+    /// Keep a picture decoded for <paramref name="side"/> px, letting go of the ones looked at
+    /// longest ago until all fit; the owners let go of (their avatars let go of the picture too,
+    /// so the limit counts every picture the avatars hold). One larger than the whole limit is not kept.
+    /// </summary>
+    public IReadOnlyList<PictureOwner> Insert(TValue value, PictureOwner owner, long seq, int side, long cost)
     {
         RemoveImage(owner);
         _refused.Remove(owner);
         if (_previews.TryGetValue(owner, out Kept? preview) && preview.Seq != seq) _previews.Remove(owner);
-        if (cost > _limit) return;
-        while (Bytes + cost > _limit && _order.Count > 0) RemoveImage(_order[0]);
+        if (cost > _limit) return Array.Empty<PictureOwner>();
+        var gone = new List<PictureOwner>();
+        while (Bytes + cost > _limit && _order.Count > 0)
+        {
+            gone.Add(_order[0]);
+            RemoveImage(_order[0]);
+        }
         _images[owner] = new Kept(seq, value, side);
         _costs[owner] = cost;
         _order.Add(owner);
         Bytes += cost;
+        return gone;
     }
 
     public void InsertPreview(TValue value, PictureOwner owner, long seq)

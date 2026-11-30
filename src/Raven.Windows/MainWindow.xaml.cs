@@ -289,6 +289,8 @@ public sealed partial class MainWindow : Window
 
     private async Task ShowShellAsync()
     {
+        // Unlocked (or set up): the screens may decode photos and pictures again.
+        _session.Media.Unlock();
         var shell = new ShellPage(_session);
         shell.Erased += ShowWelcomeAfterErase;
         shell.Locked += state => ShowLocked(state);
@@ -297,6 +299,9 @@ public sealed partial class MainWindow : Window
         Host.Content = shell;
         await _session.RefreshNodeAsync();
         await shell.LoadAsync();
+        // Locked again while it loaded (a call answered PROFILE_LOCKED): the Locked screen stays,
+        // with no poll behind it.
+        if (!ReferenceEquals(_shell, shell)) return;
         // After an unlock: the page that was open before (E1).
         shell.RestorePage(_pageBeforeLock);
         _pageBeforeLock = null;
@@ -307,6 +312,8 @@ public sealed partial class MainWindow : Window
     /// <summary>privacy.erase succeeded: Raven is new on this computer again, so start at Welcome.</summary>
     private void ShowWelcomeAfterErase()
     {
+        // The erased profile's photos and pictures go from memory too, and every photo window closes.
+        _session.Media.Lock();
         _session.ResetAfterErase();
         _shell?.SetActive(false);
         ShowWelcome();
@@ -325,15 +332,18 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Every lock comes here (Lock now, the tray, Settings, the poll, a page, the start). Every
-    /// dialog and popup closes first: they live on the window's XamlRoot, not in Host, so You
-    /// with the security words, Message details, Add a friend, Members or Routes would stay over
-    /// the Locked screen.
+    /// Every lock comes here (Lock now, the tray, Settings, the poll, any call answered
+    /// PROFILE_LOCKED, the start). Every decoded photo and picture goes first, and every photo
+    /// window closes (MediaKeeper.Dropped); a decode or a Save that began before keeps nothing.
+    /// Every dialog and popup closes too: they live on the window's XamlRoot, not in Host, so You
+    /// with the security words, Message details, Add a friend, Members, Routes or a photo screen
+    /// would stay over the Locked screen.
     /// </summary>
     /// <param name="lockV2">The Lock v2 state when Lock v2 locked Raven; null for a `raven lock`,
     /// or when the window does not know which lock it is (the Locked page asks).</param>
     private void ShowLocked(LockState? lockV2 = null)
     {
+        _session.Media.Lock();
         Ui.CloseAll(Root.XamlRoot);
         _session.StopPolling();
         _pageBeforeLock = _shell?.CurrentPage ?? _pageBeforeLock;

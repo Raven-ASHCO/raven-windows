@@ -352,6 +352,63 @@ public sealed class MediaViewModelTests
         Assert.AreEqual(PictureRules.Memory, 16L * 1_048_576);
     }
 
+    /// <summary>
+    /// The memory names what it let go of, so the bubbles and avatars that showed it let go too
+    /// (the Linux review's M1): the limit counts every image on screen. One larger than the whole
+    /// limit is not kept, and the window shows it nowhere.
+    /// </summary>
+    [TestMethod]
+    public void TheKeeperNamesWhatItLetGo_AndKeepsNothingLargerThanItsLimit()
+    {
+        var keeper = new MediaKeeper<string>(bubbleLimit: 100, pictureLimit: 100);
+        long now = keeper.Generation;
+        Assert.IsTrue(keeper.KeepBubble("a", "A", 40, now, out IReadOnlyList<string> gone));
+        Assert.AreEqual(0, gone.Count);
+        Assert.IsTrue(keeper.KeepBubble("b", "B", 40, now, out gone));
+        Assert.AreEqual(0, gone.Count);
+        Assert.IsTrue(keeper.KeepBubble("c", "C", 40, now, out gone));
+        CollectionAssert.AreEqual(new[] { "a" }, gone.ToArray());
+        Assert.IsFalse(keeper.KeepBubble("huge", "H", 101, now, out gone), "larger than the whole limit");
+        Assert.AreEqual(0, gone.Count);
+        Assert.IsFalse(keeper.Bubbles.Contains("huge"));
+
+        PictureOwner ali = PictureOwner.Friend("a");
+        PictureOwner mina = PictureOwner.Friend("m");
+        Assert.IsTrue(keeper.KeepPicture("ali", ali, 1, 192, 60, now, out IReadOnlyList<PictureOwner> owners));
+        Assert.AreEqual(0, owners.Count);
+        Assert.IsTrue(keeper.KeepPicture("mina", mina, 2, 192, 60, now, out owners));
+        CollectionAssert.AreEqual(new[] { ali }, owners.ToArray());
+        Assert.IsFalse(keeper.KeepPicture("huge", ali, 3, 192, 101, now, out owners));
+        Assert.AreEqual(0, owners.Count);
+
+        keeper.Lock();
+        Assert.IsFalse(keeper.KeepBubble("d", "D", 1, now, out gone));
+        Assert.AreEqual(0, gone.Count);
+    }
+
+    /// <summary>
+    /// Any call answered PROFILE_LOCKED tells the window (a page, a dialog, a photo read): the
+    /// window shows the Locked screen and drops every image. The caller still gets the error;
+    /// other errors and answers tell nothing.
+    /// </summary>
+    [TestMethod]
+    public async Task AnyCallAnsweredLocked_TellsTheWindow()
+    {
+        int told = 0;
+        var engine = new LockWatchEngine(new StubEngine()
+            .Fail(RavenOps.MessagesHistory, RavenErrorCodes.ProfileLocked, "Raven is locked.")
+            .Fail(RavenOps.NodeStatus, RavenErrorCodes.Internal, "busy")
+            .Answer(RavenOps.ContactsList, "{\"contacts\":[]}"), () => told++);
+
+        RavenException locked = await Assert.ThrowsExactlyAsync<RavenException>(() => engine.CallAsync(RavenOps.MessagesHistory));
+        Assert.AreEqual(RavenErrorCodes.ProfileLocked, locked.Code);
+        Assert.AreEqual(1, told);
+        await Assert.ThrowsExactlyAsync<RavenException>(() => engine.CallAsync(RavenOps.NodeStatus));
+        Assert.AreEqual(1, told, "another error is no lock");
+        await engine.CallAsync(RavenOps.ContactsList);
+        Assert.AreEqual(1, told);
+    }
+
     // ---------------------------------------------------------------- making and sending a photo
 
     /// <summary>An encoder that answers from a list, and remembers what it was asked.</summary>

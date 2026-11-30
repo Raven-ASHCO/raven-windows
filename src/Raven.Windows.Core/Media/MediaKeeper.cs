@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Raven.Windows.Core.Engine;
 
 namespace Raven.Windows.Core.Media;
@@ -59,20 +60,39 @@ public sealed class MediaKeeper<TImage>
     /// <summary>Not locked, and no lock came since <paramref name="generation"/> was read.</summary>
     public bool StillCurrent(long generation) => !IsLocked && generation == Generation;
 
-    /// <summary>Keeps a bubble's decoded photo, unless a lock came while it was decoded.</summary>
-    public bool KeepBubble(string id, TImage image, long cost, long generation)
+    /// <summary>Keeps a bubble's decoded photo, unless a lock came while it was decoded. True when the memory holds it now.</summary>
+    public bool KeepBubble(string id, TImage image, long cost, long generation) => KeepBubble(id, image, cost, generation, out _);
+
+    /// <summary>
+    /// Keeps a bubble's decoded photo (or preview), unless a lock came while it was decoded; true
+    /// when the memory holds it now (one larger than the whole limit is not kept, and no bubble
+    /// may show it). <paramref name="gone"/> names what the memory let go of to make room: every
+    /// bubble that shows one of them lets go of it too, so the limit counts every image the
+    /// bubbles hold (the Linux review's M1).
+    /// </summary>
+    public bool KeepBubble(string id, TImage image, long cost, long generation, out IReadOnlyList<string> gone)
     {
+        gone = Array.Empty<string>();
         if (!StillCurrent(generation)) return false;
-        Bubbles.Insert(id, image, cost);
-        return true;
+        gone = Bubbles.Insert(id, image, cost);
+        return Bubbles.Contains(id);
     }
 
-    /// <summary>Keeps an avatar's decoded picture, unless a lock came while it was decoded.</summary>
+    /// <summary>Keeps an avatar's decoded picture, unless a lock came while it was decoded. True when the store holds it now.</summary>
     public bool KeepPicture(TImage image, PictureOwner owner, long seq, int side, long cost, long generation)
+        => KeepPicture(image, owner, seq, side, cost, generation, out _);
+
+    /// <summary>
+    /// The same, and <paramref name="gone"/> names the owners whose pictures the store let go of
+    /// to make room: their avatars show the preview or the letter again.
+    /// </summary>
+    public bool KeepPicture(TImage image, PictureOwner owner, long seq, int side, long cost, long generation,
+        out IReadOnlyList<PictureOwner> gone)
     {
+        gone = Array.Empty<PictureOwner>();
         if (!StillCurrent(generation)) return false;
-        Pictures.Insert(image, owner, seq, side, cost);
-        return true;
+        gone = Pictures.Insert(image, owner, seq, side, cost);
+        return Pictures.TryImage(owner, seq, out _);
     }
 
     /// <summary>Save asks this right before it writes the copy: nothing is written while locked, or after a lock that came during the save.</summary>
