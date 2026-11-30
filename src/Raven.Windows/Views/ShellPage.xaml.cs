@@ -117,6 +117,15 @@ public sealed partial class ShellPage : UserControl
 
     public void ShowError(Exception ex) => Ui.ShowError(ShellError, ex);
 
+    /// <summary>
+    /// Raven locked (MainWindow.ShowLocked, after the keeper dropped every image): the pages let go
+    /// of the photos and pictures they showed, so none stays in this page's tree.
+    /// </summary>
+    public void OnLocked()
+    {
+        _chat?.DropImages();
+    }
+
     /// <summary>Settings &gt; Privacy &gt; Erase removed Raven's data (privacy.erase): the window starts over at Welcome.</summary>
     public event Action? Erased;
 
@@ -934,6 +943,11 @@ public sealed partial class ShellPage : UserControl
                 UpdateBrand(now);
                 if (Body.Content is NetworkPage network) _ = network.RefreshAsync();
                 if (Body.Content is SecurityPage security) _ = security.RefreshAsync();
+                break;
+
+            case EventKinds.Attachment:
+                // A photo's state and progress (W1 review L3): its row in the open chat follows.
+                _chat?.OnAttachment(e);
                 break;
 
             case EventKinds.GroupMessage when e.Group is not null:

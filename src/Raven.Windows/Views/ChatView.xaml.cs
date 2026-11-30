@@ -13,12 +13,13 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Raven.Windows.Controls;
 using Raven.Windows.Core.Engine;
+using Raven.Windows.Core.Media;
 using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
+using Raven.Windows.Core.ViewModels;
 using Raven.Windows.Helpers;
 using Raven.Windows.Services;
 using CoreVirtualKeyStates = Windows.UI.Core.CoreVirtualKeyStates;
-using RowContent = Raven.Windows.Core.Media.RowContent;
 using VirtualKey = Windows.System.VirtualKey;
 using WinPoint = Windows.Foundation.Point;
 
@@ -34,6 +35,12 @@ namespace Raven.Windows.Views;
 /// pops and the path chip slides in, and the receipt travels back; on incoming a packet travels
 /// in, then the bubble rises and keeps a soft ring for 1.5 s. Events that arrive late (older than
 /// 3 s) and reduced motion change only the texts.
+/// </para>
+/// <para>
+/// Photos: a row with a photo shows it in its bubble (PhotoBubble), its preview drawn soft while it
+/// comes. Only rows in sight (PhotoRules.InSight, a moment after the chat last moved) read and
+/// decode their photo and preview, and a row that leaves sight lets go of them; every image a
+/// bubble shows is one the memory holds (MediaKeeper), within its limit.
 /// </para>
 /// </summary>
 public sealed partial class ChatView : UserControl
@@ -72,6 +79,17 @@ public sealed partial class ChatView : UserControl
 
     /// <summary>The time of the last bubble added at the end: a day line goes before the next one of another day.</summary>
     private long? _lastAtMs;
+
+    /// <summary>Photos (by attachment id) that failed the check or the decoder: their words show, and they are not read again.</summary>
+    private readonly HashSet<string> _refusedPhotos = new(StringComparer.Ordinal);
+
+    /// <summary>The photo rows in sight now (by message id): only they read and show their photo and preview.</summary>
+    private readonly HashSet<string> _inSight = new(StringComparer.Ordinal);
+
+    /// <summary>The photos and previews (by memory key) being read or decoded now: each once at a time.</summary>
+    private readonly HashSet<string> _reading = new(StringComparer.Ordinal);
+
+    private DispatcherQueueTimer? _sightTimer;
 
     public ChatView(RavenSession session, ShellPage shell)
     {
@@ -117,6 +135,7 @@ public sealed partial class ChatView : UserControl
             ResetRoute();
             Messages.Children.Clear();
             _bubbles.Clear();
+            _inSight.Clear();
             _away = null;
             _newest = null;
             _lastAtMs = null;
@@ -150,6 +169,7 @@ public sealed partial class ChatView : UserControl
         RenderAway();
         UpdateEmptyState();
         ScrollToEndSoon();
+        SightSoon();
         Tick(RavenSession.NowMs);
         Composer.Focus(FocusState.Programmatic);
     }
@@ -554,9 +574,9 @@ public sealed partial class ChatView : UserControl
         NoteNewest(message);
         if (_bubbles.TryGetValue(message.Id, out BubbleView? existing))
         {
-            existing.Message = message;
-            existing.Body.Text = Shown(message);
+            Adopt(existing, message);
             existing.TimeText.Text = RelativeTime.BubbleTime(message.AtMs, RavenSession.NowMs);
+            RenderPhoto(existing);
             RenderTick(existing, receipt: false);
             RenderPath(existing);
             RenderBubbleStyle(existing);
@@ -564,6 +584,7 @@ public sealed partial class ChatView : UserControl
         }
 
         var view = new BubbleView(message);
+        Adopt(view, message);
         if (message.IsOutgoing)
         {
             view.Tick = new TickView();
@@ -593,6 +614,7 @@ public sealed partial class ChatView : UserControl
             Append(DayLine(message.AtMs));
         if (_lastAtMs is not long newest || message.AtMs >= newest) _lastAtMs = message.AtMs;
         Append(view.Root);
+        RenderPhoto(view);
         RenderTick(view, receipt: false);
         RenderPath(view);
         RenderBubbleStyle(view);
@@ -612,11 +634,23 @@ public sealed partial class ChatView : UserControl
     private void RenderTick(BubbleView view, bool receipt)
     {
         if (view.Tick is null || view.TickButton is null || _contact is null) return;
-        TickPresenter.Tick tick = TickPresenter.For(view.Message, ContactPresenter.DisplayName(_contact), RavenSession.NowMs);
+        Message shown = ShownRow(view);
+        TickPresenter.Tick tick = TickPresenter.For(shown, ContactPresenter.DisplayName(_contact), RavenSession.NowMs);
         view.Tick.Set(tick, receipt);
         view.TickButton.Visibility = string.IsNullOrEmpty(tick.Text) ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(view.TickButton, tick.Text);
-        view.Actions.Visibility = TickPresenter.CanDelete(view.Message) ? Visibility.Visible : Visibility.Collapsed;
+        view.Actions.Visibility = TickPresenter.CanDelete(shown) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The row as its status shows it: a message of yours whose photo was not sent says not sent (PhotoRules.ShownState).</summary>
+    private static Message ShownRow(BubbleView view)
+    {
+        if (view.Photo is null) return view.Message;
+        string state = PhotoRules.ShownState(view.Message);
+        if (state == view.Message.State) return view.Message;
+        Message shown = view.Message.Clone();
+        shown.State = state;
+        return shown;
     }
 
     /// <summary>A waiting message of yours is an outline (Calm "pending"); every other one of yours the gradient.</summary>
@@ -626,12 +660,13 @@ public sealed partial class ChatView : UserControl
         bool waiting = view.Message.State == MessageStates.Waiting;
         view.Bubble.Style = Ui.Style(waiting ? "RavenBubbleOutWaitingStyle" : "RavenBubbleOutStyle");
         view.Body.Style = Ui.Style(waiting ? "RavenBubbleOutWaitingTextStyle" : "RavenBubbleOutTextStyle");
+        view.Parts?.SetTextStyle(waiting ? "RavenBubbleOutWaitingTextStyle" : "RavenBubbleOutTextStyle");
     }
 
     /// <summary>
-    /// A row's words: the message, or for a photo "Photo" and its caption after a middle dot (the
-    /// photo bubbles come with the next round), so a photo without a caption is never an empty
-    /// bubble. A row this version does not show says its sentence.
+    /// A row's words: the message, or for a photo "Photo" and its caption after a middle dot (what
+    /// Message details quotes), so a photo is never an empty bubble. A row this version does not
+    /// show says its sentence.
     /// </summary>
     internal static string Shown(Message message) => RowContent.Of(message).Quoted();
 
@@ -728,7 +763,8 @@ public sealed partial class ChatView : UserControl
             Message? fresh = history.FirstOrDefault(m => m.Id == id);
             if (fresh is not null && _bubbles.TryGetValue(id, out BubbleView? view) && fresh.State != MessageStates.Delivered)
             {
-                view.Message = fresh;
+                Adopt(view, fresh);
+                RenderPhoto(view);
                 RenderTick(view, receipt: false);
                 RenderPath(view);
                 RenderBubbleStyle(view);
@@ -739,6 +775,265 @@ public sealed partial class ChatView : UserControl
         {
             // The tick already shows the state from the event.
         }
+    }
+
+    // ------------------------------------------------------------------ photos
+
+    /// <summary>The memory key of a photo's preview (the photo itself is kept under its attachment id).</summary>
+    private static string PreviewKey(string id) => "preview:" + id;
+
+    /// <summary>The row the bubble shows (an event's, the engine's copy): its attachment's view model follows it.</summary>
+    private void Adopt(BubbleView view, Message message)
+    {
+        view.Message = message;
+        if (message.Attachment is null)
+        {
+            view.Photo = null;
+            return;
+        }
+        string from = message.IsOutgoing || _contact is null ? string.Empty : ContactPresenter.DisplayName(_contact);
+        var vm = new PhotoBubbleViewModel(message, from);
+        // A photo that failed the check or the decoder shows its words, and is not read again.
+        if (_refusedPhotos.Contains(message.Attachment.Id)) vm.Refuse();
+        vm.Changed += () =>
+        {
+            if (ReferenceEquals(view.Photo, vm)) RenderPhoto(view);
+        };
+        view.Photo = vm;
+    }
+
+    /// <summary>What the bubble shows: words (a message, or the words in a photo's place) or the photo and its caption.</summary>
+    private void RenderPhoto(BubbleView view)
+    {
+        PhotoBubbleViewModel? vm = view.Photo;
+        if (vm is null || !vm.ShowsPhoto)
+        {
+            view.Body.Text = vm?.Quoted ?? Shown(view.Message);
+            if (!ReferenceEquals(view.Bubble.Child, view.Body))
+            {
+                view.Parts?.Clear();
+                view.Bubble.Child = view.Body;
+                view.Bubble.ClearValue(Border.PaddingProperty);
+            }
+            return;
+        }
+        if (view.Parts is null)
+        {
+            var parts = new PhotoBubble(view.Message.IsOutgoing);
+            parts.Button.Click += (_, _) => _ = PhotoClickedAsync(view);
+            view.Parts = parts;
+            RenderBubbleStyle(view);
+        }
+        if (!ReferenceEquals(view.Bubble.Child, view.Parts.Root))
+        {
+            view.Bubble.Child = view.Parts.Root;
+            view.Bubble.Padding = new Thickness(4);
+        }
+        (int width, int height) = vm.Size;
+        // A narrow chat shows the photo smaller: never wider than its bubble may be.
+        double fit = Math.Min(1.0, Math.Max(80.0, _bubbleMaxWidth - 10.0) / Math.Max(width, 1));
+        view.Parts.Render(vm, Math.Round(width * fit), Math.Round(height * fit), PhotoHelp(vm));
+        if (_inSight.Contains(view.Message.Id)) _ = ShowPhotoAsync(view);
+        else SightSoon();
+    }
+
+    /// <summary>What a press on the photo does, as Narrator says it after the row.</summary>
+    private static string PhotoHelp(PhotoBubbleViewModel vm)
+        => !vm.Mine && vm.Attachment?.State == AttachmentStates.Offered ? WindowsText.Get("windows.photo.asksAgain") : string.Empty;
+
+    /// <summary>A press on the photo: a friend's photo only offered is asked for again.</summary>
+    private async Task PhotoClickedAsync(BubbleView view)
+    {
+        if (view.Photo is not PhotoBubbleViewModel vm || vm.Attachment is not Attachment attachment) return;
+        if (vm.Mine || attachment.State != AttachmentStates.Offered) return;
+        try
+        {
+            await _session.Engine.AttachmentsDownloadAsync(attachment.Id);
+            ErrorBar.IsOpen = false;
+        }
+        catch (Exception ex)
+        {
+            Ui.ShowError(ErrorBar, ex);
+        }
+    }
+
+    /// <summary>attachment: a photo's new state and progress on its row; a friend's photo that turned ready is read when in sight.</summary>
+    public void OnAttachment(RavenEvent e)
+    {
+        if (e.MessageId is null || !_bubbles.TryGetValue(e.MessageId, out BubbleView? view) || view.Photo is not PhotoBubbleViewModel vm) return;
+        if (!vm.Apply(e)) return; // Changed: the bubble follows (RenderPhoto)
+        RenderTick(view, receipt: false);
+        RenderBubbleStyle(view);
+        RenderAway();
+    }
+
+    /// <summary>
+    /// A lock (the keeper dropped every image already): every bubble lets go of its photo and
+    /// preview, and the previews read from the rows go too.
+    /// </summary>
+    public void DropImages()
+    {
+        foreach (BubbleView view in _bubbles.Values)
+        {
+            view.Parts?.Clear();
+            view.Photo?.Drop();
+        }
+        _inSight.Clear();
+        _sightTimer?.Stop();
+    }
+
+    /// <summary>Which photo rows are in sight, a moment after the chat last moved, grew or changed size.</summary>
+    private void SightSoon()
+    {
+        if (_sightTimer is null)
+        {
+            _sightTimer = DispatcherQueue.CreateTimer();
+            _sightTimer.Interval = TimeSpan.FromMilliseconds(PhotoRules.SightWaitMs);
+            _sightTimer.IsRepeating = false;
+            _sightTimer.Tick += (_, _) => UpdateSight();
+        }
+        _sightTimer.Stop();
+        _sightTimer.Start();
+    }
+
+    /// <summary>
+    /// Rows that came into sight read and show their photo; rows that left let go of it (the memory
+    /// may keep it for their return, within its limit). Where a row stands is read against the
+    /// visible area of the chat; a row not laid out yet is out of sight until it is.
+    /// </summary>
+    private void UpdateSight()
+    {
+        double view = Scroller.ViewportHeight;
+        var now = new HashSet<string>(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, BubbleView> pair in _bubbles)
+        {
+            BubbleView bubble = pair.Value;
+            if (bubble.Parts is null || bubble.Photo is not { ShowsPhoto: true } || bubble.Root.ActualHeight <= 0) continue;
+            double top;
+            try
+            {
+                top = bubble.Root.TransformToVisual(Scroller).TransformPoint(new WinPoint(0, 0)).Y;
+            }
+            catch (Exception)
+            {
+                continue; // not in the chat's tree now
+            }
+            if (PhotoRules.InSight(top, top + bubble.Root.ActualHeight, view)) now.Add(pair.Key);
+        }
+        var before = new HashSet<string>(_inSight, StringComparer.Ordinal);
+        _inSight.Clear();
+        _inSight.UnionWith(now);
+        foreach (string id in before)
+        {
+            if (!now.Contains(id) && _bubbles.TryGetValue(id, out BubbleView? left)) left.Parts?.Clear();
+        }
+        foreach (string id in now)
+        {
+            if (!before.Contains(id) && _bubbles.TryGetValue(id, out BubbleView? came)) _ = ShowPhotoAsync(came);
+        }
+    }
+
+    /// <summary>
+    /// A photo row in sight: its preview, then its photo, from the memory or read from the engine,
+    /// checked (PhotoBubbleViewModel.ReadAsync) and decoded by the JPEG decoder at the bubble's size.
+    /// What is decoded is kept only through the keeper, so a lock that came meanwhile keeps nothing.
+    /// </summary>
+    private async Task ShowPhotoAsync(BubbleView view)
+    {
+        if (view.Photo is not PhotoBubbleViewModel vm || !vm.ShowsPhoto || vm.Attachment is not Attachment attachment
+            || view.Parts is not PhotoBubble parts || attachment.Id.Length == 0) return;
+        string id = attachment.Id;
+        MediaKeeper<ImageSource> media = _session.Media;
+        if (media.IsLocked) return;
+        if (!parts.HasPreview) await ShowPreviewAsync(view, vm, parts, id);
+        if (parts.Shows(id) || !Current(view, id, media.Generation)) return;
+        if (media.Bubbles.TryGet(id, out ImageSource? kept) && kept is not null)
+        {
+            parts.SetPhoto(id, kept);
+            return;
+        }
+        if (!vm.CanRead || !_reading.Add(id)) return;
+        long generation = media.Generation;
+        try
+        {
+            CheckedJpeg? jpeg = await vm.ReadAsync(_session.Engine);
+            if (jpeg is null)
+            {
+                // It failed the check: its words stay, and it is not read again (the row's view
+                // model may be a newer one by now). Not readable now: asked again when next in sight.
+                if (vm.Content == RowContent.Refused(vm.Message.Text)) Refuse(view, id);
+                return;
+            }
+            if (!Current(view, id, generation)) return;
+            (int roomWidth, int roomHeight) = parts.Room;
+            (int width, int height) = PhotoRules.DecodeSize(jpeg.Shape.Width, jpeg.Shape.Height, roomWidth, roomHeight, Pixels.Scale(XamlRoot));
+            Pixels.Shown? shown = await Pixels.JpegAsync(jpeg, width, height);
+            if (!media.StillCurrent(generation)) return;
+            if (shown is null)
+            {
+                // The JPEG decoder read other sides than the check did, or failed: words instead.
+                Refuse(view, id);
+                return;
+            }
+            if (!media.KeepBubble(id, shown.Source, shown.Cost, generation, out IReadOnlyList<string> gone)) return;
+            LetGo(gone);
+            if (Current(view, id, generation)) parts.SetPhoto(id, shown.Source);
+        }
+        catch (RavenException)
+        {
+            // A lock is the window's (LockWatchEngine); anything else: read again when next in sight.
+        }
+        finally
+        {
+            _reading.Remove(id);
+        }
+    }
+
+    /// <summary>The preview, checked and decoded at its own few pixels, drawn soft under the photo.</summary>
+    private async Task ShowPreviewAsync(BubbleView view, PhotoBubbleViewModel vm, PhotoBubble parts, string id)
+    {
+        string key = PreviewKey(id);
+        MediaKeeper<ImageSource> media = _session.Media;
+        if (media.Bubbles.TryGet(key, out ImageSource? kept) && kept is not null)
+        {
+            parts.SetPreview(key, kept);
+            return;
+        }
+        if (vm.Preview is not CheckedJpeg preview || !_reading.Add(key)) return;
+        long generation = media.Generation;
+        try
+        {
+            Pixels.Shown? shown = await Pixels.JpegAsync(preview, preview.Shape.Width, preview.Shape.Height);
+            if (shown is null || !media.KeepBubble(key, shown.Source, shown.Cost, generation, out IReadOnlyList<string> gone)) return;
+            LetGo(gone);
+            if (Current(view, id, generation) && !parts.HasPreview) parts.SetPreview(key, shown.Source);
+        }
+        finally
+        {
+            _reading.Remove(key);
+        }
+    }
+
+    /// <summary>The bubble is still in the chat and in sight, still shows this photo, and no lock came since <paramref name="generation"/>.</summary>
+    private bool Current(BubbleView view, string id, long generation)
+        => _session.Media.StillCurrent(generation)
+            && view.Photo is PhotoBubbleViewModel now && now.ShowsPhoto && now.Attachment?.Id == id
+            && _inSight.Contains(view.Message.Id)
+            && _bubbles.TryGetValue(view.Message.Id, out BubbleView? shown) && ReferenceEquals(shown, view);
+
+    /// <summary>The photo failed the check or the decoder: its words show, and it is not read again.</summary>
+    private void Refuse(BubbleView view, string id)
+    {
+        _refusedPhotos.Add(id);
+        if (view.Photo is PhotoBubbleViewModel now && now.ShowsPhoto && now.Attachment?.Id == id) now.Refuse();
+    }
+
+    /// <summary>The memory let go of these to stay within its limit: every bubble that showed one lets go of it too.</summary>
+    private void LetGo(IReadOnlyList<string> gone)
+    {
+        if (gone.Count == 0) return;
+        var keys = new HashSet<string>(gone, StringComparer.Ordinal);
+        foreach (BubbleView view in _bubbles.Values) view.Parts?.LetGo(keys);
     }
 
     // ------------------------------------------------------------------ the away card
@@ -950,20 +1245,27 @@ public sealed partial class ChatView : UserControl
     {
         double content = Math.Min(e.NewSize.Width, (double)Ui.Resource("RavenContentMaxWidth")!) - 56;
         _bubbleMaxWidth = Math.Max(160, content * (double)Ui.Resource("RavenBubbleMaxFraction")!);
-        foreach (BubbleView view in _bubbles.Values) view.Bubble.MaxWidth = _bubbleMaxWidth;
+        foreach (BubbleView view in _bubbles.Values)
+        {
+            view.Bubble.MaxWidth = _bubbleMaxWidth;
+            if (view.Parts is not null) RenderPhoto(view); // a photo is never wider than its bubble
+        }
         // After a resize the newest message stays in view (E1).
         if (_stickToEnd) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, ScrollToEnd);
+        SightSoon();
     }
 
     /// <summary>The messages grew (new bubbles, wrapped text): follow them while at the bottom.</summary>
     private void OnMessagesSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (_stickToEnd) Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true);
+        SightSoon();
     }
 
     /// <summary>The person scrolled: follow new messages only while at the bottom; the pill goes at the bottom.</summary>
     private void OnScrollerViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
     {
+        SightSoon(); // a photo flown past is not read
         if (e.IsIntermediate) return;
         _stickToEnd = Scroller.VerticalOffset >= Scroller.ScrollableHeight - 24;
         if (_stickToEnd) NewMessagesPill.Visibility = Visibility.Collapsed;
@@ -1111,5 +1413,11 @@ public sealed partial class ChatView : UserControl
         public CompositeTransform Lift { get; } = new();
         public TickView? Tick { get; set; }
         public HyperlinkButton? TickButton { get; set; }
+
+        /// <summary>The row's attachment (null for a message without one): what the bubble shows of it.</summary>
+        public PhotoBubbleViewModel? Photo { get; set; }
+
+        /// <summary>The photo's button, frame and caption, made when the row first shows a photo.</summary>
+        public PhotoBubble? Parts { get; set; }
     }
 }

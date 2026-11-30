@@ -92,7 +92,7 @@ public sealed partial class MockRaven : IRavenEngine
     /// <param name="mediaDemo">
     /// Add the photo and picture demo: photo rows in Ali's and Mina's chats, the friends'
     /// pictures, and after the first events.poll a photo from Ali and Mina's picture arriving.
-    /// Off until the app's screens show photos, so no row shows without its photo.
+    /// The app's demo (--demo and the other mock arguments) turns it on; tests choose.
     /// </param>
     /// <param name="photosOff">Answer as a build with the photo gate shut (no attach button; every other attachments op NOT_AVAILABLE_YET).</param>
     public MockRaven(TimeProvider? time = null, bool startReady = false, bool demoEvents = true, bool startLocked = false, bool labNetwork = false,

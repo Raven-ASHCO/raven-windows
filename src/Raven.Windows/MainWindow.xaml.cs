@@ -344,6 +344,7 @@ public sealed partial class MainWindow : Window
     private void ShowLocked(LockState? lockV2 = null)
     {
         _session.Media.Lock();
+        _shell?.OnLocked();
         Ui.CloseAll(Root.XamlRoot);
         _session.StopPolling();
         _pageBeforeLock = _shell?.CurrentPage ?? _pageBeforeLock;

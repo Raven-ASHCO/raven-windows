@@ -298,6 +298,18 @@ public static class PhotoRules
     /// <summary>The bytes of decoded pixels a photo of these sides takes (4 a pixel).</summary>
     public static long PixelBytes(int width, int height) => 4L * Math.Max(width, 0) * Math.Max(height, 0);
 
+    /// <summary>A photo row is in sight for this long after the chat last scrolled or changed before its photo is read (one flown past is not), as the Mac and Linux apps.</summary>
+    public const int SightWaitMs = 150;
+
+    /// <summary>
+    /// A row from <paramref name="top"/> to <paramref name="bottom"/> (points, from the top of the
+    /// visible area of <paramref name="view"/> points) is in sight: in the visible area or within one
+    /// visible area above or below it (the Mac's ChatSight, the Linux app's in_sight). Only rows in
+    /// sight read and decode their photo and preview; a row that leaves sight lets go of them.
+    /// </summary>
+    public static bool InSight(double top, double bottom, double view)
+        => view > 0 && bottom > top && bottom >= -view && top <= 2 * view;
+
     // ---------------------------------------------------------------- captions
 
     /// <summary>What was typed, cut at a whole character within the limit (2,000 UTF-8 bytes).</summary>

@@ -164,6 +164,22 @@ public sealed class PhotoRulesTests
         Assert.AreEqual(4L * 528 * 396, PhotoRules.PixelBytes(528, 396));
     }
 
+    /// <summary>Only rows in sight read and decode their photo: the visible area and one visible area above and below it (the Linux app's cases).</summary>
+    [TestMethod]
+    public void InSightIsOneVisibleAreaAroundIt()
+    {
+        const double view = 600.0;
+        Assert.IsTrue(PhotoRules.InSight(0, 300, view), "at the top");
+        Assert.IsTrue(PhotoRules.InSight(500, 900, view), "half in");
+        Assert.IsTrue(PhotoRules.InSight(-900, -600, view), "just within, above");
+        Assert.IsTrue(PhotoRules.InSight(1_200, 1_500, view), "just within, below");
+        Assert.IsFalse(PhotoRules.InSight(-1_000, -601, view), "above it");
+        Assert.IsFalse(PhotoRules.InSight(1_201, 1_600, view), "below it");
+        Assert.IsFalse(PhotoRules.InSight(0, 0, view), "not laid out yet");
+        Assert.IsFalse(PhotoRules.InSight(0, 300, 0), "no visible area");
+        Assert.AreEqual(150, PhotoRules.SightWaitMs);
+    }
+
     [TestMethod]
     public void Captions()
     {

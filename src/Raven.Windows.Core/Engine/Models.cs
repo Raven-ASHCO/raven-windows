@@ -407,6 +407,9 @@ public sealed class Message
     [JsonPropertyName("attachment")] public Attachment? Attachment { get; set; }
 
     [JsonIgnore] public bool IsOutgoing => Direction == Directions.Out;
+
+    /// <summary>A copy of the row (its attachment shared): what a status shows without changing the row.</summary>
+    public Message Clone() => (Message)MemberwiseClone();
 }
 
 // ---- photos and pictures (API.md, "Photos" and "Your picture") ---------------------------

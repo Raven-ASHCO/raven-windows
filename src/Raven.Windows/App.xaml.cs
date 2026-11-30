@@ -103,10 +103,13 @@ public partial class App : Application
         if (EngineChoice.DemoRequested(argv))
         {
             bool lab = EngineChoice.Contains(argv, EngineChoice.MockLabArgument);
+            // The demo has photos and pictures: rows with photos, a photo that comes in pieces,
+            // the friends' pictures (mediaDemo).
             return new MockRaven(
                 startReady: lab || EngineChoice.Contains(argv, EngineChoice.MockReadyArgument),
                 startLocked: EngineChoice.Contains(argv, EngineChoice.MockLockedArgument),
-                labNetwork: lab);
+                labNetwork: lab,
+                mediaDemo: true);
         }
 #endif
         // Raven's engine: raven_client.dll next to Raven.exe, on the CLI's profile.
