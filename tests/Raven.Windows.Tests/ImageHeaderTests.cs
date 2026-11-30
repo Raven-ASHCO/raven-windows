@@ -267,6 +267,105 @@ public sealed class ImageHeaderTests
         Assert.AreEqual(ImageKind.Jpeg, c.Head.Kind);
     }
 
+    /// <summary>
+    /// A stream that knows its length is read from where it stands into one buffer of that length,
+    /// and refused before a byte is read when it says more than 100 MiB; one that does not know it
+    /// is read piece by piece, within the same limit.
+    /// </summary>
+    [TestMethod]
+    public async Task AStreamIsReadOnce_AndOneTooLongIsRefusedBeforeItIsRead()
+    {
+        byte[] iphone = JpegFixtures.IphonePhoto;
+        using (var placed = new MemoryStream(Cat(new byte[3], iphone)))
+        {
+            placed.Position = 3;
+            CheckedImage c = await CheckedImage.ReadAsync(placed) ?? throw new AssertFailedException("the photo was refused");
+            Assert.AreEqual((iphone.Length, 1_920_000UL, ImageKind.Jpeg), (c.Length, c.Head.Pixels, c.Head.Kind));
+        }
+        using (var flowing = new Flowing(iphone))
+        {
+            CheckedImage c = await CheckedImage.ReadAsync(flowing) ?? throw new AssertFailedException("the photo was refused");
+            Assert.AreEqual(iphone.Length, c.Length);
+        }
+        using (var bomb = new Flowing(PngHead(20_000, 20_000)))
+            Assert.IsNull(await CheckedImage.ReadAsync(bomb));
+        using var tooLong = new TooLong();
+        Assert.IsNull(await CheckedImage.ReadAsync(tooLong));
+        Assert.AreEqual(0, tooLong.Reads, "refused from its length, not read");
+    }
+
+    /// <summary>A stream that cannot seek and so does not know its length (as a pipe), over these bytes.</summary>
+    private sealed class Flowing : Stream
+    {
+        private readonly MemoryStream _bytes;
+
+        public Flowing(byte[] bytes) => _bytes = new MemoryStream(bytes);
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => _bytes.Read(buffer, offset, count);
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _bytes.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>A stream that says it is one byte longer than a photo to send may be, and counts how often it is read.</summary>
+    private sealed class TooLong : Stream
+    {
+        public int Reads { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => true;
+
+        public override bool CanWrite => false;
+
+        public override long Length => PhotoRules.SendMaxFile + 1;
+
+        public override long Position { get; set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Reads++;
+            return 0;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     /// <summary>Changed and cut headers of every kind: the reader answers, and never reads outside the bytes it was given.</summary>
     [TestMethod]
     public void NoChangedOrCutHeaderMakesTheReaderThrow()

@@ -458,10 +458,13 @@ public sealed class CheckedImage
     /// nothing changes them after the count.
     /// </summary>
     public static CheckedImage? From(ReadOnlySpan<byte> bytes, long maxBytes, ulong maxPixels)
+        => Counted(bytes, maxBytes, maxPixels) is ImageHead head ? new CheckedImage(bytes.ToArray(), head) : null;
+
+    /// <summary>The head of bytes that fit; null when they are empty or more than <paramref name="maxBytes"/>, of a format not read here, or count more than <paramref name="maxPixels"/>.</summary>
+    private static ImageHead? Counted(ReadOnlySpan<byte> bytes, long maxBytes, ulong maxPixels)
     {
         if (bytes.IsEmpty || bytes.Length > maxBytes) return null;
-        if (ImageHeader.Read(bytes) is not ImageHead head || head.Pixels > maxPixels) return null;
-        return new CheckedImage(bytes.ToArray(), head);
+        return ImageHeader.Read(bytes) is ImageHead head && head.Pixels <= maxPixels ? head : null;
     }
 
     /// <summary>The same for an array (so async code holds no span).</summary>
@@ -471,11 +474,28 @@ public sealed class CheckedImage
     public static CheckedImage? ForSending(byte[] bytes) => From(bytes, PhotoRules.SendMaxFile, (ulong)PhotoRules.SendMaxPixels);
 
     /// <summary>
-    /// Reads a picked or dropped file whole, at most 100 MiB (a longer one is not read past that),
-    /// and counts its pixels: null when it is no photo Raven makes ready.
+    /// Reads a picked, dropped or pasted image whole, at most 100 MiB (a longer one is not read
+    /// past that), and counts its pixels: null when it is no photo Raven makes ready. A stream that
+    /// knows its length (a file, the clipboard's image data) is refused when that is over the limit
+    /// before a byte is read, and is read into one buffer of that length, which is kept as it is: the
+    /// image is held once. One that does not know it is read piece by piece and copied once.
     /// </summary>
     public static async Task<CheckedImage?> ReadAsync(Stream stream, CancellationToken ct = default)
     {
+        if (stream.CanSeek)
+        {
+            long left = stream.Length - stream.Position;
+            if (left <= 0 || left > PhotoRules.SendMaxFile) return null;
+            byte[] whole = new byte[(int)left];
+            int at = 0;
+            while (at < whole.Length)
+            {
+                int read = await stream.ReadAsync(whole.AsMemory(at), ct).ConfigureAwait(false);
+                if (read == 0) return null; // shorter than it said: it changed while it was read
+                at += read;
+            }
+            return Owned(whole);
+        }
         using var all = new MemoryStream();
         byte[] piece = new byte[81_920];
         while (true)
@@ -485,8 +505,16 @@ public sealed class CheckedImage
             if (all.Length + read > PhotoRules.SendMaxFile) return null;
             all.Write(piece, 0, read);
         }
-        return ForSending(all.ToArray());
+        return Copied(all);
     }
+
+    /// <summary>A buffer read here that nothing else holds: counted, and kept without a copy.</summary>
+    private static CheckedImage? Owned(byte[] whole)
+        => Counted(whole, PhotoRules.SendMaxFile, (ulong)PhotoRules.SendMaxPixels) is ImageHead head ? new CheckedImage(whole, head) : null;
+
+    /// <summary>What was read into <paramref name="all"/>, counted, then copied once from its buffer.</summary>
+    private static CheckedImage? Copied(MemoryStream all)
+        => From(all.GetBuffer().AsSpan(0, (int)all.Length), PhotoRules.SendMaxFile, (ulong)PhotoRules.SendMaxPixels);
 
     /// <summary>The bytes for the decoder, as a stream that cannot change them.</summary>
     public Stream OpenRead() => new MemoryStream(_bytes, writable: false);
