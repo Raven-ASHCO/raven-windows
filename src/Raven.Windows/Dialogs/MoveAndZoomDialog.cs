@@ -33,7 +33,7 @@ namespace Raven.Windows.Dialogs;
 /// who will see it. It opens with a motion of its own, the iris (Motion.Iris); with reduced motion
 /// the window is open at once. A lock closes it (Ui.CloseAll), and nothing is set after one.
 /// </summary>
-internal sealed class MoveAndZoomDialog : ContentDialog
+internal sealed partial class MoveAndZoomDialog : ContentDialog
 {
     /// <summary>The square the photo is shown in (the window and the room round it), and the window's radius, in points.</summary>
     private const double Frame = PictureCrop.Diameter + PictureCrop.Margin * 2;
@@ -229,7 +229,7 @@ internal sealed class MoveAndZoomDialog : ContentDialog
     private static string Percent(double percent) => WindowsText.Format("windows.photo.percent", ("n", (int)Math.Round(percent)));
 
     /// <summary>The Zoom slider's tooltip: "{n} percent".</summary>
-    private sealed class PercentText : IValueConverter
+    private sealed partial class PercentText : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, string language) => Percent(value is double d ? d : 100);
 
@@ -310,7 +310,12 @@ internal sealed class MoveAndZoomDialog : ContentDialog
 
     // ------------------------------------------------------------------ the keyboard
 
-    /// <summary>The arrow keys move the photo 10 points; plus and minus (the main keys or the number pad's) look closer and wider. Enter is Use this picture.</summary>
+    /// <summary>
+    /// The arrow keys move the photo 10 points; plus and minus (the main keys or the number pad's)
+    /// look closer and wider. Enter is not taken here: it reaches the dialog, whose default button
+    /// is Use this picture, as on the Mac (its default action) and Linux (Enter on the photo, and
+    /// the default button); never while the picture is being set (the button is off then).
+    /// </summary>
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (_busy) return;

@@ -37,6 +37,8 @@ internal sealed class PhotoSendDialog : ContentDialog
     private readonly RotateTransform _turn = new();
     private readonly TextBox _caption;
     private readonly InfoBar _error;
+    /// <summary>The sheet closed (Send, Cancel, Escape or a lock): a photo still being decoded is not shown.</summary>
+    private bool _closed;
 
     public PhotoSendDialog(RavenSession session, string address, string name, CheckedJpeg photo, CheckedJpeg preview, long generation)
     {
@@ -85,7 +87,11 @@ internal sealed class PhotoSendDialog : ContentDialog
             _caption.Focus(FocusState.Programmatic);
             _ = ShowPhotoAsync();
         };
-        Closed += (_, _) => _image.Source = null; // its pixels go with it
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _image.Source = null; // its pixels go with it
+        };
         // An async handler that throws would end the app: all of it is inside the catch.
         PrimaryButtonClick += async (_, args) =>
         {
@@ -117,7 +123,7 @@ internal sealed class PhotoSendDialog : ContentDialog
         (int width, int height) = PhotoRules.DecodeSize(_photo.Shape.Width, _photo.Shape.Height,
             (int)_image.Width, (int)_image.Height, Pixels.Scale(XamlRoot));
         Pixels.Shown? shown = await Pixels.JpegAsync(_photo, width, height);
-        if (shown is null || !_session.Media.StillCurrent(_generation)) return;
+        if (shown is null || _closed || !_session.Media.StillCurrent(_generation)) return;
         _image.Source = shown.Source;
         Motion.Settle(_image, _turn);
     }

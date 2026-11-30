@@ -156,6 +156,7 @@ public sealed class AvatarPictures
         long seq = member.Seq;
         if (media.Pictures.IsRefused(owner, seq)) return;
         if (!owner.IsMe && !media.Pictures.TryPreview(owner, seq, out _)) await ReadPreviewAsync(owner, seq, generation);
+        if (!media.StillCurrent(generation)) return; // locked meanwhile: the picture is not asked for
         if (member.State != PictureStates.Ready || media.Pictures.TryImage(owner, seq, out _)) return;
         if (!_reading.Add((owner, seq, false))) return;
         try
