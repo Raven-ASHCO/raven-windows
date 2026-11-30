@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Raven.Windows.Core.Engine;
 using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
+using Raven.Windows.Core.ViewModels;
 using Raven.Windows.Dialogs;
 using Raven.Windows.Helpers;
 using Raven.Windows.Services;
@@ -150,7 +151,9 @@ public sealed partial class MainWindow : Window
                     else await ShowShellAsync();
                     break;
                 case ProfileStates.Locked:
-                    ShowLocked();
+                    // lock_v2: Lock v2 holds it, and its Unlock (lock.unlock) opens it; the
+                    // Locked page reads lock.state itself, for the passphrase.
+                    ShowLocked(profile.LockV2 ? LockedViewModel.Held() : null);
                     break;
                 default:
                     ShowError(new RavenException(RavenErrorCodes.ProfileUnreadable,
@@ -310,29 +313,28 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// The poll found Raven locked from elsewhere (the terminal app, the tray): the Locked screen
-    /// at once, with the Lock v2 state when Lock v2 holds it. Only while the chats are shown.
+    /// Raven was found locked from elsewhere (the terminal app, the tray) or an op answered
+    /// PROFILE_LOCKED: the Locked screen at once, before any further engine call. The Locked page
+    /// then asks which lock it is (Lock v2 when <paramref name="lockV2"/>). Only while the chats
+    /// are shown.
     /// </summary>
-    private async void OnLockSeen()
+    private void OnLockSeen(bool lockV2)
     {
         if (_shell is null) return;
-        _session.StopPolling();
-        LockState? lockV2 = null;
-        try
-        {
-            lockV2 = await _session.RefreshLockAsync();
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine("Raven: lock.state after a lock was seen: " + ex.Message);
-        }
-        if (_shell is null) return;
-        ShowLocked(lockV2 is { Locked: true } ? lockV2 : null);
+        ShowLocked(lockV2 ? LockedViewModel.Held() : null);
     }
 
-    /// <param name="lockV2">The Lock v2 state when Lock v2 locked Raven; null for a `raven lock`.</param>
+    /// <summary>
+    /// Every lock comes here (Lock now, the tray, Settings, the poll, a page, the start). Every
+    /// dialog and popup closes first: they live on the window's XamlRoot, not in Host, so You
+    /// with the security words, Message details, Add a friend, Members or Routes would stay over
+    /// the Locked screen.
+    /// </summary>
+    /// <param name="lockV2">The Lock v2 state when Lock v2 locked Raven; null for a `raven lock`,
+    /// or when the window does not know which lock it is (the Locked page asks).</param>
     private void ShowLocked(LockState? lockV2 = null)
     {
+        Ui.CloseAll(Root.XamlRoot);
         _session.StopPolling();
         _pageBeforeLock = _shell?.CurrentPage ?? _pageBeforeLock;
         _shell?.SetActive(false);

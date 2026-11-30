@@ -202,6 +202,8 @@ public sealed partial class MockRaven : IRavenEngine
                 return Obj(("version", "0.1.0-mock"), ("build", "dev"), ("platform", "windows"));
 
             case RavenOps.ProfileState:
+                // While Lock v2 holds the profile: locked, with lock_v2 (API.md, profile.state).
+                if (_lockedV2) return Obj(("state", ProfileStates.Locked), ("lock_v2", true));
                 return Obj(("state", _profile));
 
             case RavenOps.IdentityCreate:

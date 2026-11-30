@@ -298,6 +298,12 @@ public sealed class ProfileState
 {
     [JsonPropertyName("state")] public string State { get; set; } = "";
     [JsonPropertyName("reason")] public string? Reason { get; set; }
+
+    /// <summary>
+    /// With state "locked": Lock v2 holds the profile, so lock.unlock opens it (privacy.unlock
+    /// clears only a `raven lock`). Absent, and false, for `raven lock`.
+    /// </summary>
+    [JsonPropertyName("lock_v2")] public bool LockV2 { get; set; }
 }
 
 public sealed class IdentityCreated

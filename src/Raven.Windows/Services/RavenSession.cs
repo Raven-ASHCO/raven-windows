@@ -71,11 +71,15 @@ public sealed class RavenSession
     public event Action? SettingsChanged;
 
     /// <summary>
-    /// The profile was found locked while Raven ran: events.poll said so (Lock v2 from the
-    /// terminal app or the tray), or answered PROFILE_LOCKED. The window shows the Locked screen
-    /// at once, and every chat, photo and picture on screen goes with the page that showed it.
+    /// The profile was found locked while Raven ran: events.poll said so (true: Lock v2, from the
+    /// terminal app or the tray), or an op answered PROFILE_LOCKED (false: the Locked page asks
+    /// which lock it is). The window shows the Locked screen at once, before any further engine
+    /// call, and every chat, dialog, photo and picture on screen goes with it.
     /// </summary>
-    public event Action? LockSeen;
+    public event Action<bool>? LockSeen;
+
+    /// <summary>A page's op answered PROFILE_LOCKED: the same as the poll seeing it.</summary>
+    public void ReportLocked() => LockSeen?.Invoke(false);
 
     public static long NowMs => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -194,7 +198,7 @@ public sealed class RavenSession
             // While Lock v2 holds the profile the poll brings no events and says so (API.md).
             if (page.Locked)
             {
-                LockSeen?.Invoke();
+                LockSeen?.Invoke(true);
                 return;
             }
             // After a reset the engine's seq is the one to continue from (API.md, "Events").
@@ -217,7 +221,7 @@ public sealed class RavenSession
             Debug.WriteLine($"Raven: events.poll failed: {ex.Code} {ex.Detail}");
             if (ex.Code == RavenErrorCodes.ProfileLocked)
             {
-                LockSeen?.Invoke();
+                LockSeen?.Invoke(false);
                 return;
             }
             if (ex.Code == RavenErrorCodes.NodeNotRunning && !NodeDown)

@@ -17,6 +17,9 @@ internal static class Ui
 {
     private static readonly SemaphoreSlim DialogGate = new(1, 1);
 
+    /// <summary>Raised by <see cref="CloseAll"/>: a dialog still waiting for its turn is not shown.</summary>
+    private static int _dialogEra;
+
     /// <summary>A named style from Themes/Raven.xaml.</summary>
     public static Style Style(string key)
     {
@@ -160,9 +163,11 @@ internal static class Ui
     /// </summary>
     public static async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog, XamlRoot root)
     {
+        int era = _dialogEra;
         await DialogGate.WaitAsync();
         try
         {
+            if (era != _dialogEra) return ContentDialogResult.None; // Raven locked while it waited
             dialog.XamlRoot = root;
             if (Resource("DefaultContentDialogStyle") is Style style) dialog.Style = style;
             // A dialog sits in a popup outside the window's tree: it takes the theme chosen in
@@ -183,4 +188,28 @@ internal static class Ui
 
     /// <summary>True while a dialog is open (used to avoid stacking dialogs from the tray).</summary>
     public static bool DialogOpen => DialogGate.CurrentCount == 0;
+
+    /// <summary>
+    /// A lock: every dialog and popup on the window closes (they live on its XamlRoot, outside the
+    /// page that the Locked screen replaces), and a dialog still waiting for its turn is dropped.
+    /// UI thread only.
+    /// </summary>
+    public static void CloseAll(XamlRoot? root)
+    {
+        _dialogEra++;
+        if (root is null) return;
+        try
+        {
+            foreach (Microsoft.UI.Xaml.Controls.Primitives.Popup popup in
+                     Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root).ToList())
+            {
+                if (popup.Child is ContentDialog dialog) dialog.Hide();
+                else popup.IsOpen = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Raven: closing the open dialogs: " + ex.Message);
+        }
+    }
 }
