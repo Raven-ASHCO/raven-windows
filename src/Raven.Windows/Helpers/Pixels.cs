@@ -119,19 +119,21 @@ internal static class Pixels
 
     /// <summary>
     /// A picture to send (chosen, dropped or pasted), counted first (CheckedImage: the sides in its
-    /// header, within 120,000,000 pixels and 100 MiB): decoded by the decoder of its kind only when
-    /// that decoder reads no more than the header said (ImageHead.Matches), its first frame, at most
-    /// <paramref name="longSide"/> px on its long side, in sRGB, its clear parts on white (a JPEG has
-    /// none). Null when it could not be. Memory only; nothing of its file (its name, its metadata)
-    /// goes further than its pixels and how it stands upright.
+    /// header, within 120,000,000 pixels and 100 MiB): decoded by the decoder of its kind (the
+    /// format whose header was read, <see cref="DecoderOf"/>; never one Windows picks from the
+    /// bytes) only when that decoder reads no more than the header said (ImageHead.Matches), its
+    /// first frame, at most <paramref name="longSide"/> px on its long side, in sRGB, its clear
+    /// parts on white (a JPEG has none). Null when it could not be. Memory only; nothing of its file
+    /// (its name, its metadata) goes further than its pixels and how it stands upright.
     /// </summary>
     public static async Task<Upright?> UprightAsync(CheckedImage image, int longSide)
     {
+        if (DecoderOf(image.Head.Kind) is not Guid decoderId) return null;
         try
         {
             using Stream bytes = image.OpenRead();
             using IRandomAccessStream stream = bytes.AsRandomAccessStream();
-            BitmapDecoder decoder = await BitmapDecoder.CreateAsync(stream);
+            BitmapDecoder decoder = await BitmapDecoder.CreateAsync(decoderId, stream);
             int width = (int)decoder.PixelWidth;
             int height = (int)decoder.PixelHeight;
             if (!image.Head.Matches(width, height)) return null;
@@ -155,6 +157,24 @@ internal static class Pixels
             return null;
         }
     }
+
+    /// <summary>
+    /// The decoder of the format whose header was read (ImageHeader): a camera's raw file that
+    /// starts as a TIFF goes to the TIFF decoder, never to a raw codec. AVIF is HEIF with AV1
+    /// inside, read by Windows' HEIF decoder where the AV1 extension is installed; where it is not,
+    /// the decoder fails and the picture is not readable. Null for no format.
+    /// </summary>
+    private static Guid? DecoderOf(ImageKind kind) => kind switch
+    {
+        ImageKind.Jpeg => BitmapDecoder.JpegDecoderId,
+        ImageKind.Png => BitmapDecoder.PngDecoderId,
+        ImageKind.Gif => BitmapDecoder.GifDecoderId,
+        ImageKind.WebP => BitmapDecoder.WebpDecoderId,
+        ImageKind.Bmp => BitmapDecoder.BmpDecoderId,
+        ImageKind.Tiff => BitmapDecoder.TiffDecoderId,
+        ImageKind.Heif or ImageKind.Avif => BitmapDecoder.HeifDecoderId,
+        _ => null,
+    };
 
     /// <summary>The picture's EXIF orientation, 1 when its kind of file or the file has none.</summary>
     private static async Task<int> OrientationAsync(BitmapDecoder decoder)

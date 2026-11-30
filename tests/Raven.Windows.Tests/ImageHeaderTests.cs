@@ -11,7 +11,8 @@ namespace Raven.Windows.Tests;
 /// <summary>
 /// The header of an image to send, read before any decoder sees it: case for case as the Linux
 /// app's imagehead.rs tests it, then the cases of round W1 (big endian TIFF, the old BMP header,
-/// a PNG cut inside its animation chunk, a 64 bit HEIF box, a nest too deep, a fuzz).
+/// a PNG cut inside its animation chunk, a 64 bit HEIF box, a nest too deep, a fuzz), and those of
+/// round W3 (the format each head names).
 /// </summary>
 [TestClass]
 public sealed class ImageHeaderTests
@@ -232,6 +233,38 @@ public sealed class ImageHeaderTests
         byte[] deep = Ispe(100, 100);
         for (int i = 0; i < 6; i++) deep = Box("ipco", deep);
         Assert.IsNull(ImageHeader.Read(Cat(Box("ftyp", A("heic\0\0\0\0")), Box("meta", Cat(B(0, 0, 0, 0), deep)))));
+    }
+
+    // ---------------------------------------------------------------- round W3
+
+    /// <summary>The head names the format whose header was read: the decoder of that format, and no other, reads the image.</summary>
+    [TestMethod]
+    public void TheHeadNamesItsFormat()
+    {
+        Assert.AreEqual(ImageKind.Jpeg, Read(JpegFixtures.IphonePhoto).Kind);
+        Assert.AreEqual(ImageKind.Png, Read(PngHead(100, 100)).Kind);
+        Assert.AreEqual(ImageKind.Png, Read(Apng()).Kind, "an animation is a PNG too");
+        byte[] gif = Cat(A("GIF87a"), B(0x10, 0, 0x10, 0, 0, 0, 0), B(0x2C, 0, 0, 0, 0, 0x10, 0, 0x10, 0, 0), B(2, 1, 0, 0), B(0x3B));
+        Assert.AreEqual(ImageKind.Gif, Read(gif).Kind);
+        Assert.AreEqual(ImageKind.WebP, Read(Riff("VP8 ", B(0, 0, 0, 0x9D, 0x01, 0x2A, 0x80, 0x02, 0xE0, 0x01))).Kind);
+        Assert.AreEqual(ImageKind.WebP, Read(Riff("VP8L", Cat(B(0x2F), Le32(799u | (599u << 14))))).Kind);
+        Assert.AreEqual(ImageKind.WebP, Read(Riff("VP8X", B(0, 0, 0, 0, 0x0F, 0x27, 0, 0x0F, 0x27, 0))).Kind);
+        Assert.AreEqual(ImageKind.Bmp, Read(Cat(A("BM"), new byte[12], Le32(40u), Le32(3_000), Le32(-2_000))).Kind);
+        Assert.AreEqual(ImageKind.Bmp, Read(Cat(A("BM"), new byte[12], Le32(12u), Le16(300), Le16(200))).Kind);
+        Assert.AreEqual(ImageKind.Tiff, Read(Cat(A("II*\0"), B(0x08, 0, 0, 0), Page(10, 10, 0))).Kind);
+        byte[] page = Cat(Be16(2), Be16(256), Be16(4), Be32(1), Be32(640), Be16(257), Be16(4), Be32(1), Be32(480), Be32(0));
+        Assert.AreEqual(ImageKind.Tiff, Read(Cat(A("MM\0*"), B(0, 0, 0, 0x08), page)).Kind);
+        // HEIF, and AVIF by its brand: the major one or a compatible one.
+        Assert.AreEqual(ImageKind.Heif, Read(Heic()).Kind);
+        Assert.AreEqual(ImageKind.Heif, Read(Cat(Box("ftyp", A("mif1\0\0\0\0mif1heic")), Box("meta", MetaBody()))).Kind);
+        Assert.AreEqual(ImageKind.Avif, Read(Cat(Box("ftyp", A("avif\0\0\0\0avifmif1miaf")), Box("meta", MetaBody()))).Kind);
+        Assert.AreEqual(ImageKind.Avif, Read(Cat(Box("ftyp", A("mif1\0\0\0\0mif1avifmiaf")), Box("meta", MetaBody()))).Kind);
+        Assert.AreEqual(ImageKind.Avif, Read(Cat(Box("ftyp", A("avis\0\0\0\0msf1")), Box("meta", MetaBody()))).Kind);
+        // A head made elsewhere names none, and the checked bytes keep the one read.
+        ImageHead one = ImageHead.One(10, 10) ?? throw new AssertFailedException("no head");
+        Assert.AreEqual(ImageKind.None, one.Kind);
+        CheckedImage c = CheckedImage.ForSending(JpegFixtures.IphonePhoto) ?? throw new AssertFailedException("the photo was refused");
+        Assert.AreEqual(ImageKind.Jpeg, c.Head.Kind);
     }
 
     /// <summary>Changed and cut headers of every kind: the reader answers, and never reads outside the bytes it was given.</summary>

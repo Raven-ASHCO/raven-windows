@@ -6,12 +6,31 @@ using System.Threading.Tasks;
 
 namespace Raven.Windows.Core.Media;
 
+/// <summary>The format whose header was read: the decoder of that format, and no other, reads the image.</summary>
+public enum ImageKind
+{
+    /// <summary>No format named: no decoder reads it.</summary>
+    None,
+    Jpeg,
+    Png,
+    Gif,
+    WebP,
+    Bmp,
+    Tiff,
+    Heif,
+    /// <summary>HEIF with AV1 inside (a brand avif or avis).</summary>
+    Avif,
+}
+
 /// <summary>What the header of an image to send says.</summary>
 public readonly record struct ImageHead(uint Width, uint Height, uint Side, ulong Pixels)
 {
     /// <summary>One image of these sides; null when a side is 0.</summary>
     public static ImageHead? One(uint width, uint height)
         => width > 0 && height > 0 ? new ImageHead(width, height, Math.Max(width, height), (ulong)width * height) : null;
+
+    /// <summary>The format whose header was read (ImageHeader.Read names it).</summary>
+    public ImageKind Kind { get; init; }
 
     /// <summary>
     /// The decoder reports these sides: no more pixels and no longer a side than the header said
@@ -37,18 +56,24 @@ public readonly record struct ImageHead(uint Width, uint Height, uint Side, ulon
 /// </summary>
 public static class ImageHeader
 {
-    /// <summary>The sides in the header of an image to send; null for a format not read here, or a header that does not hold together.</summary>
+    /// <summary>
+    /// The sides in the header of an image to send, and its format (<see cref="ImageHead.Kind"/>);
+    /// null for a format not read here, or a header that does not hold together.
+    /// </summary>
     public static ImageHead? Read(ReadOnlySpan<byte> b)
     {
-        if (b.StartsWith(JpegStart)) return Jpeg(b);
-        if (b.StartsWith(PngStart)) return Png(b);
-        if (b.StartsWith("GIF87a"u8) || b.StartsWith("GIF89a"u8)) return Gif(b);
-        if (b.Length >= 12 && b.Slice(0, 4).SequenceEqual("RIFF"u8) && b.Slice(8, 4).SequenceEqual("WEBP"u8)) return WebP(b);
-        if (b.StartsWith("BM"u8)) return Bmp(b);
-        if (b.StartsWith("II*\0"u8) || b.StartsWith("MM\0*"u8)) return Tiff(b);
+        if (b.StartsWith(JpegStart)) return Of(ImageKind.Jpeg, Jpeg(b));
+        if (b.StartsWith(PngStart)) return Of(ImageKind.Png, Png(b));
+        if (b.StartsWith("GIF87a"u8) || b.StartsWith("GIF89a"u8)) return Of(ImageKind.Gif, Gif(b));
+        if (b.Length >= 12 && b.Slice(0, 4).SequenceEqual("RIFF"u8) && b.Slice(8, 4).SequenceEqual("WEBP"u8)) return Of(ImageKind.WebP, WebP(b));
+        if (b.StartsWith("BM"u8)) return Of(ImageKind.Bmp, Bmp(b));
+        if (b.StartsWith("II*\0"u8) || b.StartsWith("MM\0*"u8)) return Of(ImageKind.Tiff, Tiff(b));
         if (b.Length >= 8 && b.Slice(4, 4).SequenceEqual("ftyp"u8)) return Heif(b);
         return null;
     }
+
+    /// <summary>The head, named as of <paramref name="kind"/>.</summary>
+    private static ImageHead? Of(ImageKind kind, ImageHead? head) => head is ImageHead h ? h with { Kind = kind } : null;
 
     private static readonly byte[] JpegStart = { 0xFF, 0xD8, 0xFF };
     private static readonly byte[] PngStart = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
@@ -343,24 +368,28 @@ public static class ImageHeader
         => c.SequenceEqual("heic"u8) || c.SequenceEqual("heix"u8) || c.SequenceEqual("heim"u8) || c.SequenceEqual("heis"u8)
             || c.SequenceEqual("mif1"u8) || c.SequenceEqual("msf1"u8) || c.SequenceEqual("avif"u8) || c.SequenceEqual("avis"u8);
 
-    /// <summary>The spatial extents of every image item (meta, iprp, ipco, ispe): the primary image, its grid, tiles and thumbnails.</summary>
+    /// <summary>
+    /// The spatial extents of every image item (meta, iprp, ipco, ispe): the primary image, its grid,
+    /// tiles and thumbnails. AVIF where a brand says avif or avis, else HEIF.
+    /// </summary>
     private static ImageHead? Heif(ReadOnlySpan<byte> b)
     {
         (long Kind, long Start, long Stop)? ftyp = Boxed(b, 0, b.Length);
         if (ftyp is null) return null;
         long start = ftyp.Value.Start;
         long ftypEnd = ftyp.Value.Stop;
-        bool known = false;
+        ImageKind kind = ImageKind.None;
         for (long c = start; c < ftypEnd; c += 4)
         {
-            int length = (int)Math.Min(4, ftypEnd - c);
-            if (KnownBrand(b.Slice((int)c, length)))
+            ReadOnlySpan<byte> brand = b.Slice((int)c, (int)Math.Min(4, ftypEnd - c));
+            if (brand.SequenceEqual("avif"u8) || brand.SequenceEqual("avis"u8))
             {
-                known = true;
+                kind = ImageKind.Avif;
                 break;
             }
+            if (KnownBrand(brand)) kind = ImageKind.Heif;
         }
-        if (!known) return null;
+        if (kind == ImageKind.None) return null;
         var t = new Tally();
         long at = ftypEnd;
         int boxes = 0;
@@ -377,7 +406,7 @@ public static class ImageHeader
             }
             at = box.Value.Stop;
         }
-        return t.Head();
+        return Of(kind, t.Head());
     }
 
     private static bool FindIspe(ReadOnlySpan<byte> b, long at, long end, int depth, Tally t)
