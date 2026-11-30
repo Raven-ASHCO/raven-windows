@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Raven.Windows.Core.Media;
+using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
@@ -61,6 +62,39 @@ internal static class Pixels
         catch (Exception ex)
         {
             Debug.WriteLine("Raven: a photo could not be decoded: " + ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Pixels written as a new JPEG at <paramref name="quality"/> (1 to 100) by the JPEG encoder,
+    /// in memory only, no thumbnail: what Save writes and what a photo to send is made of. Null
+    /// when it could not be encoded. The caller makes it bare (JpegCheck) before it goes anywhere.
+    /// </summary>
+    public static async Task<byte[]?> EncodeJpegAsync(SoftwareBitmap bitmap, int quality)
+    {
+        try
+        {
+            using var stream = new InMemoryRandomAccessStream();
+            var options = new BitmapPropertySet
+            {
+                { "ImageQuality", new BitmapTypedValue((float)(Math.Clamp(quality, 1, 100) / 100.0), PropertyType.Single) },
+            };
+            BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream, options);
+            encoder.SetSoftwareBitmap(bitmap);
+            encoder.IsThumbnailGenerated = false;
+            await encoder.FlushAsync();
+            if (stream.Size == 0 || stream.Size > int.MaxValue) return null;
+            uint size = (uint)stream.Size;
+            using var reader = new DataReader(stream.GetInputStreamAt(0));
+            if (await reader.LoadAsync(size) != size) return null;
+            var bytes = new byte[size];
+            reader.ReadBytes(bytes);
+            return bytes;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Raven: a photo could not be encoded: " + ex.Message);
             return null;
         }
     }

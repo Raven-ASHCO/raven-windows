@@ -561,6 +561,27 @@ public static class Motion
         Run(sb, completed);
     }
 
+    /// <summary>
+    /// The photo viewer's own motion, "develop": the sharp photo comes in over its soft preview
+    /// while it settles from 1.03 to its size, and the preview goes (420 ms, curve arrive), as a
+    /// print comes up in its tray. With reduced motion the photo is simply there.
+    /// </summary>
+    public static void Develop(UIElement sharp, ScaleTransform settle, UIElement soft)
+    {
+        sharp.Opacity = 1;
+        settle.ScaleX = 1;
+        settle.ScaleY = 1;
+        double softFrom = soft.Opacity;
+        soft.Opacity = 0;
+        if (!Enabled) return;
+        var sb = new Storyboard();
+        AddCurve(sb, sharp, "Opacity", 0, 1, CalmMs.DialogIn, MotionCurves.Arrive);
+        AddCurve(sb, settle, "ScaleX", 1.03, 1, CalmMs.DialogIn, MotionCurves.Arrive);
+        AddCurve(sb, settle, "ScaleY", 1.03, 1, CalmMs.DialogIn, MotionCurves.Arrive);
+        Add(sb, soft, "Opacity", softFrom, 0, CalmMs.DialogIn, EasingMode.EaseIn);
+        Run(sb);
+    }
+
     /// <summary>A text that just changed because of an event fades in (200 ms).</summary>
     public static void FadeIn(UIElement element)
     {

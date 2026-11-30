@@ -39,6 +39,19 @@ internal static class NativeWindow
         _ = SetForegroundWindow(hwnd);
     }
 
+    /// <summary>
+    /// Makes <paramref name="owner"/> own <paramref name="hwnd"/> (a photo's window over the main
+    /// one): it stays in front of its owner, goes when the owner is minimised and has no taskbar
+    /// button of its own.
+    /// </summary>
+    public static void SetOwner(IntPtr hwnd, IntPtr owner)
+    {
+        if (IntPtr.Size == 8) _ = SetWindowLongPtr64(hwnd, GWLP_HWNDPARENT, owner);
+        else _ = SetWindowLong32(hwnd, GWLP_HWNDPARENT, owner.ToInt32());
+    }
+
+    private const int GWLP_HWNDPARENT = -8;
+
     private static IntPtr OnSubclassMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
         if (msg == WM_GETMINMAXINFO && lParam != IntPtr.Zero)
@@ -94,4 +107,11 @@ internal static class NativeWindow
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    // 64-bit Windows has SetWindowLongPtrW; on 32-bit it is a macro for SetWindowLongW.
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
+    private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);
 }

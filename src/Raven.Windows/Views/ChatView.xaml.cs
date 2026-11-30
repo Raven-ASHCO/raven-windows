@@ -91,6 +91,9 @@ public sealed partial class ChatView : UserControl
 
     private DispatcherQueueTimer? _sightTimer;
 
+    /// <summary>The photo viewer open now, if any (one at a time).</summary>
+    private PhotoWindow? _viewer;
+
     public ChatView(RavenSession session, ShellPage shell)
     {
         _session = session;
@@ -407,6 +410,8 @@ public sealed partial class ChatView : UserControl
     {
         _active = active;
         if (!active) ResetRoute();
+        // The window went to the notification area: its photo viewer closes with it.
+        if (!active) _viewer?.Close();
         _headerAvatar.SetActive(active);
     }
 
@@ -839,12 +844,20 @@ public sealed partial class ChatView : UserControl
 
     /// <summary>What a press on the photo does, as Narrator says it after the row.</summary>
     private static string PhotoHelp(PhotoBubbleViewModel vm)
-        => !vm.Mine && vm.Attachment?.State == AttachmentStates.Offered ? WindowsText.Get("windows.photo.asksAgain") : string.Empty;
+    {
+        if (vm.CanRead) return WindowsText.Get("windows.photo.opens");
+        return !vm.Mine && vm.Attachment?.State == AttachmentStates.Offered ? WindowsText.Get("windows.photo.asksAgain") : string.Empty;
+    }
 
-    /// <summary>A press on the photo: a friend's photo only offered is asked for again.</summary>
+    /// <summary>A press on the photo: one that can be read opens in the viewer; a friend's photo only offered is asked for again.</summary>
     private async Task PhotoClickedAsync(BubbleView view)
     {
         if (view.Photo is not PhotoBubbleViewModel vm || vm.Attachment is not Attachment attachment) return;
+        if (vm.CanRead)
+        {
+            OpenViewer(view, vm, attachment.Id);
+            return;
+        }
         if (vm.Mine || attachment.State != AttachmentStates.Offered) return;
         try
         {
@@ -855,6 +868,30 @@ public sealed partial class ChatView : UserControl
         {
             Ui.ShowError(ErrorBar, ex);
         }
+    }
+
+    /// <summary>
+    /// The viewer for a photo that can be read, over the main window ("Your photo" or "Photo from
+    /// {name}", with the day and time); the one open before closes.
+    /// </summary>
+    private void OpenViewer(BubbleView view, PhotoBubbleViewModel vm, string id)
+    {
+        if (App.Current?.Main is not Window owner) return;
+        _viewer?.Close();
+        string title = vm.Mine ? WindowsText.Get("windows.photo.yours")
+            : _contact is null ? WindowsText.Get("windows.photo")
+            : WindowsText.Format("windows.photo.from", ("name", ContactPresenter.DisplayName(_contact)));
+        long at = view.Message.AtMs;
+        string time = RelativeTime.Day(at, RavenSession.NowMs) + " " + RelativeTime.BubbleTime(at, at);
+        // It takes the theme chosen in Settings > Appearance, as the dialogs do.
+        ElementTheme theme = XamlRoot?.Content is FrameworkElement root ? root.RequestedTheme : ElementTheme.Default;
+        PhotoWindow? viewer = PhotoWindow.Open(owner, theme, _session, vm, title, time, () => Refuse(view, id));
+        if (viewer is null) return;
+        viewer.Closed += () =>
+        {
+            if (ReferenceEquals(_viewer, viewer)) _viewer = null;
+        };
+        _viewer = viewer;
     }
 
     /// <summary>attachment: a photo's new state and progress on its row; a friend's photo that turned ready is read when in sight.</summary>

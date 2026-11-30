@@ -40,6 +40,9 @@ public partial class App : Application
 
     public bool HasTray => _tray is not null;
 
+    /// <summary>The main window: a photo's window stands over it, and the file dialogs belong to it.</summary>
+    public MainWindow? Main => _window;
+
     /// <summary>This app's own preferences: the theme and "Show technical details" (Settings &gt; Appearance).</summary>
     public AppPrefs Prefs { get; } = AppPrefsStore.Load();
 

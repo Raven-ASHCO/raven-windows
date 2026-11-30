@@ -180,6 +180,35 @@ public sealed class PhotoRulesTests
         Assert.AreEqual(150, PhotoRules.SightWaitMs);
     }
 
+    /// <summary>
+    /// A photo's window stays within its screen less the screen room (the Linux app's cases), and
+    /// the viewer on a 1366 by 768 laptop (a work area 728 points tall above the taskbar) keeps its
+    /// buttons on the screen at every text size, with a photo no smaller than its least room.
+    /// </summary>
+    [TestMethod]
+    public void TheViewerFitsALaptopScreenWithLargeText()
+    {
+        Assert.AreEqual((900, 656), PhotoRules.PhotoWindow((900, 980), (1366, 768)));
+        Assert.AreEqual((600, 500), PhotoRules.PhotoWindow((600, 500), (1366, 768)));
+        Assert.AreEqual((600, 500), PhotoRules.PhotoWindow((600, 500), null));
+
+        (int Width, int Height) laptop = (1366, 728);
+        foreach (double text in new[] { 1.0, 1.5, 2.25 })
+        {
+            (int width, int height) = PhotoRules.ViewerWindow(4_096, 4_096, caption: true, text, laptop);
+            Assert.IsTrue(height <= laptop.Height - PhotoRules.ScreenRoomHeight, $"text {text}: {height} tall");
+            Assert.IsTrue(width <= laptop.Width - PhotoRules.ScreenRoomWidth, $"text {text}: {width} wide");
+            int photo = height - PhotoRules.ViewerChrome(caption: true, text).Height;
+            Assert.IsTrue(photo >= PhotoRules.PhotoLeast, $"text {text}: the photo has {photo}");
+        }
+        Assert.AreEqual((613, 616), PhotoRules.ViewerWindow(1_600, 1_200, caption: false, 1.0, laptop));
+        // A small photo is shown at its own pixels; without a screen, as it asks.
+        Assert.AreEqual((448, 492), PhotoRules.ViewerWindow(400, 300, caption: false, 1.0, laptop));
+        Assert.AreEqual((448, 624), PhotoRules.ViewerWindow(400, 300, caption: true, 1.0, null));
+        // Never narrower than its title and buttons need.
+        Assert.AreEqual(PhotoRules.ViewerLeastWidth, PhotoRules.ViewerWindow(100, 2_000, caption: false, 1.0, laptop).Width);
+    }
+
     [TestMethod]
     public void Captions()
     {

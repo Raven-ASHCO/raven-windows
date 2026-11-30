@@ -262,6 +262,68 @@ public static class PhotoRules
         return (Math.Max((int)Round(w * scale), 1), Math.Max((int)Round(h * scale), 1));
     }
 
+    /// <summary>The viewer decodes a photo at most this many pixels on its long side (the Linux app's VIEWER_MAX_SIDE); it shows it smaller as its window allows.</summary>
+    public const int ViewerMaxSide = 2_048;
+
+    /// <summary>The least room a photo keeps in its window, in points (the Linux app's PHOTO_LEAST).</summary>
+    public const int PhotoLeast = 96;
+
+    /// <summary>Kept free of a photo's window on its screen's work area, in points: a margin round it (the Linux app's SCREEN_ROOM, 48 by 112).</summary>
+    public const int ScreenRoomWidth = 48;
+    public const int ScreenRoomHeight = 112;
+
+    /// <summary>
+    /// The viewer's parts around its photo, in points at the normal text size: the window's title
+    /// bar, its margins, the gaps, the title and time with the buttons (they grow with the text
+    /// size Windows is set to), and the caption's box at its tallest (it scrolls beyond that).
+    /// </summary>
+    public const int ViewerTitleBar = 32;
+    public const int ViewerMargin = 24;
+    public const int ViewerGap = 12;
+    public const int ViewerTextParts = 100;
+    public const int ViewerCaptionMost = 120;
+    /// <summary>The viewer is never narrower than this, in points: its title and buttons stay whole.</summary>
+    public const int ViewerLeastWidth = 360;
+
+    /// <summary>
+    /// The first size of a photo's window (the viewer, the send sheet): what it asks for
+    /// (<paramref name="natural"/>), never more than its screen's work area less the screen room,
+    /// so its buttons stay on the screen; the photo in it shrinks to fit and grows with the window.
+    /// Without a screen, what it asks for.
+    /// </summary>
+    public static (int Width, int Height) PhotoWindow((int Width, int Height) natural, (int Width, int Height)? screen)
+    {
+        if (screen is not (int sw, int sh)) return natural;
+        return (Math.Max(Math.Min(natural.Width, sw - ScreenRoomWidth), 1), Math.Max(Math.Min(natural.Height, sh - ScreenRoomHeight), 1));
+    }
+
+    /// <summary>The viewer's parts around its photo (<see cref="ViewerTextParts"/> and the rest), in points, at <paramref name="textScale"/> (Windows' text size, 1 to 2.25).</summary>
+    public static (int Width, int Height) ViewerChrome(bool caption, double textScale)
+    {
+        double text = ViewerTextParts * Math.Clamp(textScale, 1.0, 3.0);
+        double height = ViewerTitleBar + 2 * ViewerMargin + ViewerGap + text + (caption ? ViewerGap + ViewerCaptionMost : 0);
+        return (2 * ViewerMargin, (int)Math.Ceiling(height));
+    }
+
+    /// <summary>
+    /// The viewer's first window for a photo of width by height px: the photo as large as fits
+    /// beside its parts (<see cref="ViewerChrome"/>) within the screen less the screen room, never
+    /// larger than its pixels, then <see cref="PhotoWindow"/>. A 1366 by 768 screen with the
+    /// largest text keeps its buttons on the screen.
+    /// </summary>
+    public static (int Width, int Height) ViewerWindow(int width, int height, bool caption, double textScale, (int Width, int Height)? screen)
+    {
+        (int cw, int ch) = ViewerChrome(caption, textScale);
+        int roomWidth = 1_400, roomHeight = 1_000;
+        if (screen is (int sw, int sh))
+        {
+            roomWidth = sw - ScreenRoomWidth - cw;
+            roomHeight = sh - ScreenRoomHeight - ch;
+        }
+        (int pw, int ph) = ViewerSize(width, height, Math.Max(roomWidth, PhotoLeast), Math.Max(roomHeight, PhotoLeast));
+        return PhotoWindow((Math.Max(pw + cw, ViewerLeastWidth), ph + ch), screen);
+    }
+
     /// <summary>
     /// The part of a photo of width by height px that fills a bubble of the room's size (its
     /// middle, cut at the edges that do not fit), as x, y, width, height in the photo's pixels.
