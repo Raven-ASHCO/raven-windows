@@ -21,6 +21,7 @@ using FileSavePicker = Windows.Storage.Pickers.FileSavePicker;
 using PickerLocationId = Windows.Storage.Pickers.PickerLocationId;
 using RectInt32 = Windows.Graphics.RectInt32;
 using SoftwareBitmap = Windows.Graphics.Imaging.SoftwareBitmap;
+using StorageDeleteOption = Windows.Storage.StorageDeleteOption;
 using StorageFile = Windows.Storage.StorageFile;
 using UISettings = Windows.UI.ViewManagement.UISettings;
 using VirtualKey = Windows.System.VirtualKey;
@@ -44,8 +45,9 @@ namespace Raven.Windows.Views;
 /// <para>
 /// Save writes only a copy drawn again from the photo's pixels (decoded, encoded anew at quality
 /// 92, made bare), named Photo; the lock is checked when Save is pressed, after the file is
-/// chosen and right before the file is written, so a lock at any moment of it writes nothing. A
-/// lock (MediaKeeper.Dropped) closes the window and its pixels go.
+/// chosen and right before the file is written, so a lock at any moment of it writes nothing, and
+/// the empty file the save dialog made goes again. A lock (MediaKeeper.Dropped) closes the window
+/// and its pixels go.
 /// </para>
 /// </summary>
 internal sealed class PhotoWindow
@@ -309,7 +311,8 @@ internal sealed class PhotoWindow
 
     /// <summary>
     /// Save: the photo drawn again from its pixels (the JPEG decoder's, encoded anew, bare), to a
-    /// file the person chooses, named Photo. Nothing is written after a lock.
+    /// file the person chooses, named Photo. Nothing is written after a lock, and a file the save
+    /// dialog made that was never written goes again (<see cref="RemoveEmptyAsync"/>).
     /// </summary>
     private async Task SaveAsync()
     {
@@ -320,9 +323,13 @@ internal sealed class PhotoWindow
         _saving = true;
         _save.IsEnabled = false;
         _problem.Visibility = Visibility.Collapsed;
+        // Before the save dialog opens: a file made from now on was made by it.
+        DateTimeOffset asked = DateTimeOffset.Now;
+        StorageFile? file = null;
+        bool written = false;
         try
         {
-            StorageFile? file = await PickAsync();
+            file = await PickAsync();
             if (file is null || !media.MaySave(generation)) return;
             byte[]? copy = await CopyAsync(jpeg);
             if (copy is null)
@@ -333,6 +340,7 @@ internal sealed class PhotoWindow
             // Right before the file is written: a lock that came meanwhile writes nothing.
             if (!media.MaySave(generation)) return;
             await FileIO.WriteBytesAsync(file, copy);
+            written = true;
         }
         catch (Exception ex)
         {
@@ -341,8 +349,28 @@ internal sealed class PhotoWindow
         }
         finally
         {
+            if (file is not null && !written) await RemoveEmptyAsync(file, asked);
             _saving = false;
             if (IsOpen) _save.IsEnabled = _jpeg is not null;
+        }
+    }
+
+    /// <summary>
+    /// Nothing was written (a lock, a failed encode or write): the save dialog made the chosen file,
+    /// empty, before it returned, and that file goes again. A file that was there before (the
+    /// person chose to replace it) stays as it was: it still holds its bytes, or it was made before
+    /// <paramref name="asked"/>. Where Windows does not let it go, the empty file stays.
+    /// </summary>
+    private static async Task RemoveEmptyAsync(StorageFile file, DateTimeOffset asked)
+    {
+        try
+        {
+            if ((await file.GetBasicPropertiesAsync()).Size != 0 || file.DateCreated < asked) return;
+            await file.DeleteAsync(StorageDeleteOption.PermanentDelete);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Raven: the empty file stays: " + ex.Message);
         }
     }
 
