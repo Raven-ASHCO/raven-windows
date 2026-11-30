@@ -25,7 +25,9 @@ namespace Raven.Windows.Core.Mock;
 /// events.poll it replays the demo events of desktop/design/mockups/desktop-concept.html
 /// once: Ali writes, Rena writes, Raven tries Mina again, Mina comes back and her waiting
 /// message is delivered. A status check (status_ok) happens every 2 s while the node runs.
-/// Groups are lab only, as in the engine (MockRaven.Groups.cs).
+/// Groups are lab only, as in the engine (MockRaven.Groups.cs). Photos and profile pictures
+/// answer as in a release build (MockRaven.Photos.cs, MockRaven.Pictures.cs); their demo rows,
+/// pictures and events only with mediaDemo.
 /// </para>
 /// <para>
 /// Every request goes through the real JSON envelope (<see cref="Handle"/> is JSON in, JSON
@@ -87,11 +89,20 @@ public sealed partial class MockRaven : IRavenEngine
     /// (<see cref="LabSwitches"/>) instead of a release build: those ways can be switched on,
     /// the settings that help friends ask for "agreed", Lock v2 and security notices work.
     /// </param>
-    public MockRaven(TimeProvider? time = null, bool startReady = false, bool demoEvents = true, bool startLocked = false, bool labNetwork = false)
+    /// <param name="mediaDemo">
+    /// Add the photo and picture demo: photo rows in Ali's and Mina's chats, the friends'
+    /// pictures, and after the first events.poll a photo from Ali and Mina's picture arriving.
+    /// Off until the app's screens show photos, so no row shows without its photo.
+    /// </param>
+    /// <param name="photosOff">Answer as a build with the photo gate shut (no attach button; every other attachments op NOT_AVAILABLE_YET).</param>
+    public MockRaven(TimeProvider? time = null, bool startReady = false, bool demoEvents = true, bool startLocked = false, bool labNetwork = false,
+        bool mediaDemo = false, bool photosOff = false)
     {
         _time = time ?? TimeProvider.System;
         _demoEvents = demoEvents;
         _lab = labNetwork;
+        _mediaDemo = mediaDemo;
+        _photosOff = photosOff;
         _profile = startLocked ? ProfileStates.Locked : startReady ? ProfileStates.Ready : ProfileStates.New;
         startReady |= startLocked;
         long now = NowMs;
@@ -127,6 +138,11 @@ public sealed partial class MockRaven : IRavenEngine
         }
 
         SeedDemoFriends(now);
+        if (_mediaDemo)
+        {
+            SeedMedia(now);
+            SeedPictures(now);
+        }
     }
 
     private long NowMs => _time.GetUtcNow().ToUnixTimeMilliseconds();
@@ -245,7 +261,10 @@ public sealed partial class MockRaven : IRavenEngine
                 RequireReady();
                 var list = new JsonArray();
                 foreach (Friend friend in _friends.OrderBy(x => x.Contact.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    SetPictureMembers(friend);
                     list.Add(ToNode(friend.Contact));
+                }
                 return new JsonObject { ["contacts"] = list };
             }
 
@@ -417,6 +436,21 @@ public sealed partial class MockRaven : IRavenEngine
             case RavenOps.GroupsSend:
             case RavenOps.GroupsMarkRead:
                 return GroupsDispatch(op, a);
+
+            case RavenOps.AttachmentsCanSend:
+            case RavenOps.AttachmentsStage:
+            case RavenOps.AttachmentsSend:
+            case RavenOps.AttachmentsGet:
+            case RavenOps.AttachmentsRead:
+            case RavenOps.AttachmentsDownload:
+            case RavenOps.AttachmentsCancel:
+                return PhotosDispatch(op, a);
+
+            case RavenOps.PictureMine:
+            case RavenOps.PictureSet:
+            case RavenOps.PictureClear:
+            case RavenOps.PictureRead:
+                return PicturesDispatch(op, a);
 
             default:
                 throw Bad($"unknown op '{op}'");
@@ -871,6 +905,8 @@ public sealed partial class MockRaven : IRavenEngine
     private JsonNode Poll(long afterSeq)
     {
         long now = NowMs;
+        // While Lock v2 holds the profile the queue is empty and nothing is added (API.md, "Events").
+        if (_lockedV2) return new JsonObject { ["seq"] = _seq, ["events"] = new JsonArray(), ["locked"] = true };
         if (_profile == ProfileStates.Ready)
         {
             if (_demoEvents && !_demoScheduled)
@@ -878,6 +914,7 @@ public sealed partial class MockRaven : IRavenEngine
                 _demoScheduled = true;
                 ScheduleDemo(now);
                 ScheduleGroupDemo(now);
+                ScheduleMediaDemo(now);
             }
 
             List<Scheduled> due = _scheduled.Where(s => s.DueMs <= now).OrderBy(s => s.DueMs).ThenBy(s => s.Order).ToList();
@@ -1112,6 +1149,7 @@ public sealed partial class MockRaven : IRavenEngine
     {
         Id = m.Id, Address = m.Address, Direction = m.Direction, Text = m.Text, AtMs = m.AtMs,
         State = m.State, UntilMs = m.UntilMs, Path = m.Path, PathKind = m.PathKind, Attempts = m.Attempts,
+        Attachment = m.Attachment?.Clone(),
     };
 
     private static NodeStatus Clone(NodeStatus n) => new()

@@ -30,6 +30,15 @@
       The real engine (raven-client) owns this list; release builds do not contain it.
     -->
     <EmbeddedResource Include="..\..\core\desktop\design\raven-security-words-v1.txt" Link="Mock\raven-security-words-v1.txt" LogicalName="Raven.Mock.security-words-v1.txt" />
+    <!--
+      MockRaven only: the demo photos and pictures (drawn pictures, no metadata; the Linux app's
+      src/mock/demo files). Release builds do not contain them.
+    -->
+    <EmbeddedResource Include="Mock\Demo\*.jpg" LogicalName="Raven.Mock.Demo.%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Mock\Demo\**" />
   </ItemGroup>
 
   <ItemGroup>

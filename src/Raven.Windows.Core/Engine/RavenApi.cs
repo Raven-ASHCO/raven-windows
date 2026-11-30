@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -321,6 +323,138 @@ public static class RavenApi
     private static JsonArray Addresses(IReadOnlyList<string> members)
         => new(members.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
 
+    // ---- photos (API.md, "Photos") ----------------------------------------------------
+
+    /// <summary>attachments.read gives at most this many bytes a piece.</summary>
+    public const int ReadPieceMaxBytes = 524_288;
+    /// <summary>A photo has at most 1,048,576 bytes.</summary>
+    public const int PhotoMaxBytes = 1_048_576;
+    /// <summary>A picture has at most 60,000 bytes.</summary>
+    public const int PictureMaxBytes = 60_000;
+    /// <summary>A preview (a photo's or a picture's) has at most 1,536 bytes.</summary>
+    public const int PreviewMaxBytes = 1_536;
+
+    /// <summary>The base64 length of <paramref name="bytes"/> bytes: a longer text is refused before it is decoded.</summary>
+    public static int Base64Length(int bytes) => (bytes + 2) / 3 * 4;
+
+    /// <summary>
+    /// Base64 from the engine, decoded only when it is no longer than <paramref name="maxBytes"/>
+    /// bytes can be; anything else is a protocol error, never a partial result.
+    /// </summary>
+    internal static byte[] DecodeBase64(string op, string text, int maxBytes)
+    {
+        if (text.Length > Base64Length(maxBytes))
+            throw RavenException.Protocol($"{op}: more than {maxBytes} bytes");
+        try
+        {
+            byte[] bytes = Convert.FromBase64String(text);
+            if (bytes.Length > maxBytes) throw RavenException.Protocol($"{op}: more than {maxBytes} bytes");
+            return bytes;
+        }
+        catch (FormatException ex)
+        {
+            throw RavenException.Protocol($"{op}: the bytes are not base64", ex);
+        }
+    }
+
+    /// <summary>Whether photos go to this friend; <see cref="AttachmentsCanSend.Why"/> in plain words when not.</summary>
+    public static Task<AttachmentsCanSend> AttachmentsCanSendAsync(this IRavenEngine e, string address, CancellationToken ct = default)
+        => e.CallAsync<AttachmentsCanSend>(RavenOps.AttachmentsCanSend, new JsonObject { ["address"] = address }, ct);
+
+    /// <summary>A new, empty file in the profile's staging folder; the app writes the photo there.</summary>
+    public static async Task<string> AttachmentsStageAsync(this IRavenEngine e, CancellationToken ct = default)
+        => (await e.CallAsync<PathResult>(RavenOps.AttachmentsStage, null, ct).ConfigureAwait(false)).Path;
+
+    /// <summary>
+    /// Sends the staged photo with its caption (may be empty), its preview and its sides. The row
+    /// comes back at once; the staged file is deleted by the engine in every outcome.
+    /// </summary>
+    public static async Task<Message> AttachmentsSendPhotoAsync(this IRavenEngine e, string address, string stagedPath, string caption,
+        string previewB64, int width, int height, CancellationToken ct = default)
+    {
+        var args = new JsonObject
+        {
+            ["address"] = address,
+            ["path"] = stagedPath,
+            ["kind"] = AttachmentKinds.Photo,
+            ["mime"] = "image/jpeg",
+            ["preview_b64"] = previewB64,
+            ["width"] = width,
+            ["height"] = height,
+        };
+        if (!string.IsNullOrEmpty(caption)) args["caption"] = caption;
+        return (await e.CallAsync<MessageResult>(RavenOps.AttachmentsSend, args, ct).ConfigureAwait(false)).Message;
+    }
+
+    public static async Task<Attachment> AttachmentsGetAsync(this IRavenEngine e, string id, CancellationToken ct = default)
+        => (await e.CallAsync<AttachmentResult>(RavenOps.AttachmentsGet, new JsonObject { ["id"] = id }, ct).ConfigureAwait(false)).Attachment;
+
+    /// <summary>One piece of a photo's own bytes, decrypted in memory by the engine: at most <paramref name="length"/> bytes.</summary>
+    public static async Task<(byte[] Bytes, bool Eof)> AttachmentsReadAsync(this IRavenEngine e, string id, long offset, int length, CancellationToken ct = default)
+    {
+        if (length <= 0 || length > ReadPieceMaxBytes) throw new ArgumentOutOfRangeException(nameof(length));
+        if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
+        var args = new JsonObject { ["id"] = id, ["offset"] = offset, ["length"] = length };
+        AttachmentPiece piece = await e.CallAsync<AttachmentPiece>(RavenOps.AttachmentsRead, args, ct).ConfigureAwait(false);
+        return (DecodeBase64(RavenOps.AttachmentsRead, piece.BytesB64, length), piece.Eof);
+    }
+
+    /// <summary>
+    /// A photo's bytes, whole, read piece by piece: at most <paramref name="maxBytes"/> (a protocol
+    /// error past that, before more is read). The caller checks them (CheckedJpeg) before any decoder.
+    /// </summary>
+    public static async Task<byte[]> AttachmentsReadAllAsync(this IRavenEngine e, string id, int maxBytes = PhotoMaxBytes, CancellationToken ct = default)
+    {
+        using var all = new MemoryStream();
+        while (true)
+        {
+            int want = (int)Math.Min(ReadPieceMaxBytes, maxBytes - all.Length + 1);
+            (byte[] bytes, bool eof) = await e.AttachmentsReadAsync(id, all.Length, want, ct).ConfigureAwait(false);
+            all.Write(bytes, 0, bytes.Length);
+            if (all.Length > maxBytes) throw RavenException.Protocol($"{RavenOps.AttachmentsRead}: more than {maxBytes} bytes");
+            if (eof) return all.ToArray();
+            if (bytes.Length == 0) throw RavenException.Protocol($"{RavenOps.AttachmentsRead}: an empty piece before the end");
+        }
+    }
+
+    /// <summary>Asks for a friend's attachment that is not all here (photos come by themselves).</summary>
+    public static Task AttachmentsDownloadAsync(this IRavenEngine e, string id, CancellationToken ct = default)
+        => e.CallAsync(RavenOps.AttachmentsDownload, new JsonObject { ["id"] = id }, ct);
+
+    /// <summary>Yours: stops sending it. A friend's: no longer asked for.</summary>
+    public static Task AttachmentsCancelAsync(this IRavenEngine e, string id, CancellationToken ct = default)
+        => e.CallAsync(RavenOps.AttachmentsCancel, new JsonObject { ["id"] = id }, ct);
+
+    // ---- profile pictures (API.md, "Your picture") ------------------------------------
+
+    public static async Task<PictureMine> PictureMineAsync(this IRavenEngine e, CancellationToken ct = default)
+        => (await e.CallAsync<MineResult>(RavenOps.PictureMine, null, ct).ConfigureAwait(false)).Mine;
+
+    /// <summary>Sets your picture: a square baseline JPEG of at most 60,000 bytes and its 32 px preview.</summary>
+    public static async Task<PictureMine> PictureSetAsync(this IRavenEngine e, byte[] jpeg, byte[] preview, CancellationToken ct = default)
+    {
+        var args = new JsonObject { ["jpeg_b64"] = Convert.ToBase64String(jpeg), ["preview_b64"] = Convert.ToBase64String(preview) };
+        return (await e.CallAsync<MineResult>(RavenOps.PictureSet, args, ct).ConfigureAwait(false)).Mine;
+    }
+
+    /// <summary>Your picture goes; the friends who have it are told. Never refused for the day's count.</summary>
+    public static async Task<PictureMine> PictureClearAsync(this IRavenEngine e, CancellationToken ct = default)
+        => (await e.CallAsync<MineResult>(RavenOps.PictureClear, null, ct).ConfigureAwait(false)).Mine;
+
+    /// <summary>
+    /// A picture's bytes: your own without <paramref name="address"/>, a friend's only while they
+    /// are verified; its small preview with <paramref name="preview"/>. Refused before decoding
+    /// when longer than a picture (or a preview) can be. The caller checks them (CheckedJpeg).
+    /// </summary>
+    public static async Task<byte[]> PictureReadAsync(this IRavenEngine e, string? address, bool preview = false, CancellationToken ct = default)
+    {
+        var args = new JsonObject();
+        if (address is not null) args["address"] = address;
+        if (preview) args["preview"] = true;
+        JpegResult result = await e.CallAsync<JpegResult>(RavenOps.PictureRead, args, ct).ConfigureAwait(false);
+        return DecodeBase64(RavenOps.PictureRead, result.JpegB64, preview ? PreviewMaxBytes : PictureMaxBytes);
+    }
+
     // ---- result wrappers --------------------------------------------------------------
 
     private sealed class GroupResult
@@ -366,5 +500,25 @@ public static class RavenApi
     private sealed class WordHintResult
     {
         [JsonPropertyName("word")] public string? Word { get; set; }
+    }
+
+    private sealed class PathResult
+    {
+        [JsonPropertyName("path")] public string Path { get; set; } = "";
+    }
+
+    private sealed class AttachmentResult
+    {
+        [JsonPropertyName("attachment")] public Attachment Attachment { get; set; } = new();
+    }
+
+    private sealed class MineResult
+    {
+        [JsonPropertyName("mine")] public PictureMine Mine { get; set; } = new();
+    }
+
+    private sealed class JpegResult
+    {
+        [JsonPropertyName("jpeg_b64")] public string JpegB64 { get; set; } = "";
     }
 }

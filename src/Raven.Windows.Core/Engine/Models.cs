@@ -62,6 +62,20 @@ public static class RavenOps
     public const string GroupsHistory = "groups.history";
     public const string GroupsSend = "groups.send";
     public const string GroupsMarkRead = "groups.mark_read";
+    // Photos (API.md, "Photos"). attachments.export is left out on purpose: Save writes a copy
+    // drawn again from the photo's pixels, never the bytes as they came.
+    public const string AttachmentsCanSend = "attachments.can_send";
+    public const string AttachmentsStage = "attachments.stage";
+    public const string AttachmentsSend = "attachments.send";
+    public const string AttachmentsGet = "attachments.get";
+    public const string AttachmentsRead = "attachments.read";
+    public const string AttachmentsDownload = "attachments.download";
+    public const string AttachmentsCancel = "attachments.cancel";
+    // Profile pictures (API.md, "Your picture").
+    public const string PictureMine = "picture.mine";
+    public const string PictureSet = "picture.set";
+    public const string PictureClear = "picture.clear";
+    public const string PictureRead = "picture.read";
 }
 
 /// <summary>Error codes of contract v1 ("Error codes (first set)").</summary>
@@ -106,6 +120,22 @@ public static class RavenErrorCodes
     public const string GroupQueueFull = "GROUP_QUEUE_FULL";
     /// <summary>groups.send: none of the other members is your friend.</summary>
     public const string GroupNoRoute = "GROUP_NO_ROUTE";
+    /// <summary>attachments.send: more bytes than a photo may have.</summary>
+    public const string AttachmentTooBig = "ATTACHMENT_TOO_BIG";
+    /// <summary>The friend's Raven has not said that it takes photos (an older one, or not in touch since).</summary>
+    public const string FriendNeedsNewerRaven = "FRIEND_NEEDS_NEWER_RAVEN";
+    public const string StorageFull = "STORAGE_FULL";
+    /// <summary>The photo is no longer on this computer (or the id names a picture).</summary>
+    public const string AttachmentGone = "ATTACHMENT_GONE";
+    public const string AttachmentBad = "ATTACHMENT_BAD";
+    public const string PictureTooBig = "PICTURE_TOO_BIG";
+    /// <summary>picture.read: the friend's picture failed the engine's check and went.</summary>
+    public const string PictureBad = "PICTURE_BAD";
+    /// <summary>picture.set: a picture was set 3 times today.</summary>
+    public const string ChangeLimit = "CHANGE_LIMIT";
+    /// <summary>picture.read for a friend who is not verified, or is blocked.</summary>
+    public const string NotVerified = "NOT_VERIFIED";
+    public const string NoPicture = "NO_PICTURE";
 }
 
 public static class ProfileStates
@@ -173,6 +203,12 @@ public static class EventKinds
     public const string GroupMessage = "group_message";
     /// <summary>A group's members, status, unread count or a receipt changed, or a group appeared ({group}).</summary>
     public const string GroupChanged = "group_changed";
+    /// <summary>A photo's state or progress changed ({id, message_id, address, state, bytes, bytes_done}).</summary>
+    public const string Attachment = "attachment";
+    /// <summary>One of a friend's two picture members changed ({address, picture, my_picture}, null: absent).</summary>
+    public const string Picture = "picture";
+    /// <summary>Your picture or its counts changed ({mine}).</summary>
+    public const string PictureMine = "picture_mine";
 }
 
 /// <summary>node.stop's "stop": what happened (API.md, "Node").</summary>
@@ -334,6 +370,13 @@ public sealed class Contact
     /// terminal app (the engine counts them; API.md, "Read and unread").
     /// </summary>
     [JsonPropertyName("unread")] public int Unread { get; set; }
+    /// <summary>
+    /// The friend's picture: only for a friend who is verified and not blocked, and only once they
+    /// sent one (API.md, "Your picture"). Without it the avatar shows the letter.
+    /// </summary>
+    [JsonPropertyName("picture")] public ContactPicture? Picture { get; set; }
+    /// <summary>Whether the friend's Raven has your newest picture choice (<see cref="MyPictureStates"/>).</summary>
+    [JsonPropertyName("my_picture")] public string? MyPicture { get; set; }
 }
 
 public sealed class Message
@@ -354,8 +397,114 @@ public sealed class Message
     /// </summary>
     [JsonPropertyName("delivered_at_ms")] public long? DeliveredAtMs { get; set; }
     [JsonPropertyName("attempts")] public int? Attempts { get; set; }
+    /// <summary>A photo (or a voice message or file this version does not open); Text is then its caption or its sentence.</summary>
+    [JsonPropertyName("attachment")] public Attachment? Attachment { get; set; }
 
     [JsonIgnore] public bool IsOutgoing => Direction == Directions.Out;
+}
+
+// ---- photos and pictures (API.md, "Photos" and "Your picture") ---------------------------
+
+public static class AttachmentKinds
+{
+    public const string Photo = "photo";
+    public const string Voice = "voice";
+    public const string File = "file";
+}
+
+/// <summary>An attachment's state: a friend's photo, a photo of yours, or one this version does not open.</summary>
+public static class AttachmentStates
+{
+    /// <summary>A friend's: the row is here, no byte yet (show the preview blurred).</summary>
+    public const string Offered = "offered";
+    public const string Downloading = "downloading";
+    /// <summary>A friend's: every byte is here and checked; attachments.read works.</summary>
+    public const string Ready = "ready";
+    /// <summary>A friend's: the friend deleted it first.</summary>
+    public const string Gone = "gone";
+    /// <summary>A friend's: a check failed. Yours: not sent (messages.retry sends it again).</summary>
+    public const string Failed = "failed";
+    public const string Sending = "sending";
+    public const string Sent = "sent";
+    public const string Delivered = "delivered";
+    public const string Waiting = "waiting";
+    /// <summary>This build does not open it: the row's text is the whole sentence.</summary>
+    public const string NeedsUpdate = "needs_update";
+}
+
+/// <summary>A message's attachment (API.md, "Photos").</summary>
+public sealed class Attachment
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("state")] public string State { get; set; } = "";
+    [JsonPropertyName("bytes")] public long Bytes { get; set; }
+    [JsonPropertyName("bytes_done")] public long BytesDone { get; set; }
+    /// <summary>For the layout only; the decoder's sides are what count.</summary>
+    [JsonPropertyName("width")] public int Width { get; set; }
+    [JsonPropertyName("height")] public int Height { get; set; }
+    /// <summary>A JPEG of at most 1,536 bytes and 64 px a side, checked before it is decoded.</summary>
+    [JsonPropertyName("preview_b64")] public string PreviewB64 { get; set; } = "";
+    [JsonPropertyName("caption")] public string Caption { get; set; } = "";
+
+    public Attachment Clone() => (Attachment)MemberwiseClone();
+}
+
+/// <summary>attachments.can_send: whether photos go to this friend, and why not in plain words.</summary>
+public sealed class AttachmentsCanSend
+{
+    [JsonPropertyName("photos")] public bool Photos { get; set; }
+    [JsonPropertyName("max_bytes")] public long MaxBytes { get; set; }
+    [JsonPropertyName("why")] public string? Why { get; set; }
+}
+
+/// <summary>attachments.read: one piece of a photo's own bytes.</summary>
+public sealed class AttachmentPiece
+{
+    [JsonPropertyName("bytes_b64")] public string BytesB64 { get; set; } = "";
+    [JsonPropertyName("eof")] public bool Eof { get; set; }
+}
+
+public static class PictureStates
+{
+    /// <summary>Announced, its bytes not here yet: picture.read with preview gives the small preview.</summary>
+    public const string Preview = "preview";
+    public const string Ready = "ready";
+}
+
+/// <summary>Contact.MyPicture: the friend's Raven has your newest choice, not yet, or it is too old for pictures.</summary>
+public static class MyPictureStates
+{
+    public const string Has = "has";
+    public const string Waiting = "waiting";
+    public const string NeedsNewer = "needs_newer";
+}
+
+/// <summary>A friend's picture member: seq names the picture (it changes when the friend changes theirs).</summary>
+public sealed class ContactPicture
+{
+    [JsonPropertyName("seq")] public long Seq { get; set; }
+    [JsonPropertyName("state")] public string State { get; set; } = "";
+
+    public ContactPicture Clone() => (ContactPicture)MemberwiseClone();
+}
+
+/// <summary>picture.mine: your picture and how far it went.</summary>
+public sealed class PictureMine
+{
+    [JsonPropertyName("set")] public bool Set { get; set; }
+    [JsonPropertyName("seq")] public long Seq { get; set; }
+    [JsonPropertyName("changed_ms")] public long ChangedMs { get; set; }
+    /// <summary>How many more times a picture can be set today (3 a day); removing uses none.</summary>
+    [JsonPropertyName("changes_left")] public int ChangesLeft { get; set; }
+    /// <summary>Your verified friends.</summary>
+    [JsonPropertyName("friends")] public int Friends { get; set; }
+    [JsonPropertyName("have_it")] public int HaveIt { get; set; }
+    [JsonPropertyName("waiting")] public int Waiting { get; set; }
+    /// <summary>Counted from the start: friends less this many will see a picture.</summary>
+    [JsonPropertyName("need_newer")] public int NeedNewer { get; set; }
+
+    public PictureMine Clone() => (PictureMine)MemberwiseClone();
 }
 
 public sealed class MessageDetails
@@ -469,6 +618,17 @@ public sealed class RavenEvent
     [JsonPropertyName("unread")] public int? Unread { get; set; }
     /// <summary>group_message and group_changed: the group's id.</summary>
     [JsonPropertyName("group")] public string? Group { get; set; }
+    /// <summary>attachment: the row the photo belongs to.</summary>
+    [JsonPropertyName("message_id")] public string? MessageId { get; set; }
+    /// <summary>attachment: the photo's size and the bytes moved so far.</summary>
+    [JsonPropertyName("bytes")] public long? Bytes { get; set; }
+    [JsonPropertyName("bytes_done")] public long? BytesDone { get; set; }
+    /// <summary>picture: the friend's picture member as it is now (null: absent, the letter shows).</summary>
+    [JsonPropertyName("picture")] public ContactPicture? Picture { get; set; }
+    /// <summary>picture: the friend's my_picture as it is now (null: absent).</summary>
+    [JsonPropertyName("my_picture")] public string? MyPicture { get; set; }
+    /// <summary>picture_mine: your picture and its counts.</summary>
+    [JsonPropertyName("mine")] public PictureMine? Mine { get; set; }
 
     /// <summary>
     /// group_message: the member's message. Its "message" field is a GroupMessage, not a chat
@@ -490,6 +650,12 @@ public sealed class EventsPage
     /// before it started: reload what is on screen instead of trusting the events alone.
     /// </summary>
     [JsonPropertyName("reset")] public bool Reset { get; set; }
+
+    /// <summary>
+    /// Lock v2 holds the profile (from this app, the terminal app or the tray): no events come,
+    /// and every decoded photo and picture is dropped at once.
+    /// </summary>
+    [JsonPropertyName("locked")] public bool Locked { get; set; }
 }
 
 // ---- network (API.md, "Network") ------------------------------------------------------
