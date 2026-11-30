@@ -21,6 +21,12 @@
       moves the file into an "en" satellite assembly, so Loc could not find it in this assembly.
     -->
     <EmbeddedResource Include="..\..\core\desktop\design\strings.en.json" Link="Resources\strings.en.json" LogicalName="Raven.Strings.en.json" WithCulture="false" />
+    <!--
+      Texts only this app shows for now (the photo and picture words of the Mac and Linux apps),
+      until the shared table has them: Text/WindowsText.cs.
+    -->
+    <None Remove="Text\strings.windows.json" />
+    <EmbeddedResource Include="Text\strings.windows.json" LogicalName="Raven.Strings.windows.json" WithCulture="false" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">

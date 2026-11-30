@@ -525,6 +525,13 @@ public sealed class CheckedJpeg
     /// <summary>A read only stream over the checked bytes, for the decoder.</summary>
     public Stream OpenRead() => new MemoryStream(_bytes, writable: false);
 
+    /// <summary>A copy of the checked bytes (to write a staged file, or to send).</summary>
+    public byte[] ToArray() => (byte[])_bytes.Clone();
+
+    /// <summary>The same check for an array (so async code holds no span).</summary>
+    public static CheckedJpeg? From(byte[] data, JpegLimits limits, out JpegProblem? problem)
+        => From(data.AsSpan(), limits, out problem);
+
     /// <summary>
     /// The checked JPEG, or null with <paramref name="problem"/> saying why not: first the three
     /// bytes every JPEG starts with (FF D8 FF, the engine's rule), then every rule of the walk.

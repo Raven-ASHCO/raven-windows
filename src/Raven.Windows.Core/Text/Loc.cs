@@ -41,9 +41,11 @@ public static class Loc
     /// The text for <paramref name="key"/> with <c>{name}</c> placeholders replaced. Values are
     /// inserted as given (they are already sanitised); an unknown placeholder stays visible.
     /// </summary>
-    public static string Format(string key, params (string Name, object? Value)[] values)
+    public static string Format(string key, params (string Name, object? Value)[] values) => Fill(Get(key), values);
+
+    /// <summary><paramref name="text"/> with its <c>{name}</c> placeholders replaced, as <see cref="Format"/> does.</summary>
+    internal static string Fill(string text, (string Name, object? Value)[] values)
     {
-        string text = Get(key);
         foreach ((string name, object? value) in values)
         {
             string replacement = value switch
