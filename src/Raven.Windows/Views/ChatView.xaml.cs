@@ -18,6 +18,7 @@ using Raven.Windows.Core.Text;
 using Raven.Windows.Helpers;
 using Raven.Windows.Services;
 using CoreVirtualKeyStates = Windows.UI.Core.CoreVirtualKeyStates;
+using RowContent = Raven.Windows.Core.Media.RowContent;
 using VirtualKey = Windows.System.VirtualKey;
 using WinPoint = Windows.Foundation.Point;
 
@@ -554,7 +555,7 @@ public sealed partial class ChatView : UserControl
         if (_bubbles.TryGetValue(message.Id, out BubbleView? existing))
         {
             existing.Message = message;
-            existing.Body.Text = message.Text;
+            existing.Body.Text = Shown(message);
             existing.TimeText.Text = RelativeTime.BubbleTime(message.AtMs, RavenSession.NowMs);
             RenderTick(existing, receipt: false);
             RenderPath(existing);
@@ -626,6 +627,13 @@ public sealed partial class ChatView : UserControl
         view.Bubble.Style = Ui.Style(waiting ? "RavenBubbleOutWaitingStyle" : "RavenBubbleOutStyle");
         view.Body.Style = Ui.Style(waiting ? "RavenBubbleOutWaitingTextStyle" : "RavenBubbleOutTextStyle");
     }
+
+    /// <summary>
+    /// A row's words: the message, or for a photo "Photo" and its caption after a middle dot (the
+    /// photo bubbles come with the next round), so a photo without a caption is never an empty
+    /// bubble. A row this version does not show says its sentence.
+    /// </summary>
+    internal static string Shown(Message message) => RowContent.Of(message).Quoted();
 
     private static UIElement DayLine(long atMs)
     {
@@ -1053,7 +1061,7 @@ public sealed partial class ChatView : UserControl
         {
             Message = message;
             bool outgoing = message.IsOutgoing;
-            Body = Ui.Text(message.Text, outgoing ? "RavenBubbleOutTextStyle" : "RavenBubbleInTextStyle");
+            Body = Ui.Text(Shown(message), outgoing ? "RavenBubbleOutTextStyle" : "RavenBubbleInTextStyle");
             Bubble = new Border
             {
                 Style = Ui.Style(outgoing ? "RavenBubbleOutStyle" : "RavenBubbleInStyle"),

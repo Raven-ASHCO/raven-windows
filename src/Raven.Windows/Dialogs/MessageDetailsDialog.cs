@@ -7,6 +7,7 @@ using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
 using Raven.Windows.Helpers;
 using Raven.Windows.Services;
+using RowContent = Raven.Windows.Core.Media.RowContent;
 
 namespace Raven.Windows.Dialogs;
 
@@ -29,7 +30,7 @@ public sealed class MessageDetailsDialog : ContentDialog
         Title = Loc.Format("message.title", ("name", friendName), ("when", RelativeTime.Ago(_message.AtMs, RavenSession.NowMs)));
 
         var panel = new StackPanel { Spacing = 10, MaxWidth = 480 };
-        TextBlock quote = Ui.Text(_message.Text, "RavenSecondaryTextStyle");
+        TextBlock quote = Ui.Text(RowContent.Of(_message).Quoted(), "RavenSecondaryTextStyle");
         quote.MaxLines = 3;
         quote.TextTrimming = TextTrimming.CharacterEllipsis;
         panel.Children.Add(quote);
