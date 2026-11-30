@@ -19,7 +19,8 @@ git submodule update --init
 > **Status: in development, version 0.1.0, not independently reviewed, not released yet.**
 > `tools/make-release.ps1` (on Windows, or the "Windows package" workflow on GitHub's Windows
 > runner) makes `Raven-windows-x64-<version>.zip`: self-contained, installed per user by a script,
-> **not signed** (see "Install from the zip"). The `core` submodule is raven-core 0.1.0, whose
+> **not signed** (see "Install from the zip"). The `core` submodule is the core's release candidate
+> (555be27, raven-core 0.1.1), whose
 > release engine has the field-tested ways to reach friends switched on (see `core/README.md`):
 > friends on the same network are reached directly, and friends on other networks through Tor by
 > default (the first Tor start can take a minute or two), or directly once one of you turns on
@@ -31,6 +32,26 @@ git submodule update --init
 > 11, with the core before 0.1.0, and installed and removed there, but the app has not been tried by
 > hand yet (see "Unverified" below).
 
+**Release candidate, round W1 (2026-11-30).** This round was written on a Mac and **was not
+compiled or run**: no build, no test run, no screenshots. It was checked by reading and by Python
+scripts only; CI's Windows job is its first build.
+
+- **Photos in chats:** on in the published version (voice notes and files stay off). The shared
+  library has them: the models and API calls, the mock, the strict check every friend's photo
+  passes before any decoder (a plain baseline JPEG of at most 1,048,576 bytes and 4,096 px a side,
+  the same walk as the Linux and Mac apps), the pixel count of a photo to send read from its header
+  (at most 120,000,000 pixels, every frame counted), the rules, and the view models, with tests.
+  The screens are not built yet: a photo shows in the chat as "Photo" and its caption, and this
+  app cannot send one yet.
+- **Profile pictures:** on in the published version. The shared library has the check of a
+  friend's picture, the store of decoded pictures, Move and zoom's measures and the view model of
+  Settings > Your picture; avatars still show letters, and Settings has no Your picture yet.
+- **Tor in the package:** `raven-tor-helper.exe` ships next to `raven-node.exe` (raven-node built
+  with its `tor` feature), so friends on other networks are reached through Tor. The package has not
+  been built on Windows since.
+- **Lock:** a lock from the terminal app or another program now shows the Locked screen at once
+  (the poll says locked), as Lock now does.
+
 ## Layout
 
 | Path | What |
@@ -38,7 +59,7 @@ git submodule update --init
 | `Raven.Windows.sln` | Solution: app, core library, tests (platforms x64 / x86 / ARM64) |
 | `Directory.Build.props` | Shared settings (nullable on, C# 12, English-only satellites) |
 | `Directory.Packages.props` | **All package versions, pinned**: Microsoft.WindowsAppSDK 2.5.1, Microsoft.Windows.SDK.BuildTools 10.0.28000.2705; tests: Microsoft.NET.Test.Sdk 17.14.1, MSTest.TestAdapter / MSTest.TestFramework 3.11.1. Nothing else. |
-| `src/Raven.Windows.Core/` | UI-free core (plain `net8.0`, so its tests run on any OS): `IRavenEngine` + typed wrappers (`RavenApi`), `BackgroundEngine` (keeps engine calls off the UI thread), the JSON envelope, models, `RavenClientEngine` (Raven's engine, `raven_client.dll`, through P/Invoke), `EngineChoice` (engine or demo), `MockRaven` + `SecurityWords` (debug only), string table (`Loc`), sanitiser, relative times, presenters (avatar rule, status line, tick text, ticker), the tray menu and its breathing (`TrayMenu`, `TrayBreath`), check-words session (words or old code), typed-word tokenizer and the old code in groups of four, motion tokens, `AppIdentity` (the app id), the open source licences the package carries (`Licences/`: `LicenceFolder`, the list, the runtimes' `.nuspec`) |
+| `src/Raven.Windows.Core/` | UI-free core (plain `net8.0`, so its tests run on any OS): `IRavenEngine` + typed wrappers (`RavenApi`), `BackgroundEngine` (keeps engine calls off the UI thread), the JSON envelope, models, `RavenClientEngine` (Raven's engine, `raven_client.dll`, through P/Invoke), `EngineChoice` (engine or demo), `MockRaven` + `SecurityWords` (debug only), string table (`Loc`), sanitiser, relative times, presenters (avatar rule, status line, tick text, ticker), the tray menu and its breathing (`TrayMenu`, `TrayBreath`), check-words session (words or old code), typed-word tokenizer and the old code in groups of four, motion tokens, `AppIdentity` (the app id), the open source licences the package carries (`Licences/`: `LicenceFolder`, the list, the runtimes' `.nuspec`), photos and profile pictures without WinUI (`Media/`: the strict JPEG check, the header count of a photo to send, the rules, `MediaKeeper`, `PhotoSender`; their view models in `ViewModels/`; their texts in `Text/strings.windows.json`) |
 | `src/Raven.Windows/` | The WinUI 3 app (`Raven.exe`): `Program.cs` (single instance, AppUserModelID), `App`, `MainWindow`, `Views/` (Welcome, Setup, Shell, Chat, Network, Check network, Security, Settings with About's open source licences in `SettingsPage.Licences.cs`, Locked, Error), `Dialogs/` (Add a friend, Check words, Message details, Erase, Quit, Consent, Restart the background program, a friend's Routes, New group, Members, Security words, a piece's licence texts), `Controls/` (friend and group rows, avatar, path chip, tick and group ring, Calm switch, segmented control, lock glyph, steps bar, word grid), `Views/GroupChatView.cs`, `Helpers/` (motion, tray icon, Win32 window helpers, `{h:Str}` markup extension), `Services/RavenSession` (event pump, cached settings, node, privacy and Lock v2 state), `Themes/` |
 | `src/Raven.Windows.Core/ViewModels/` | UI-free view models of the Network screens (`NetworkViewModel`, `NetworkCheckViewModel`, `ContactRoutesViewModel`, `SecurityViewModel`, `LockViewModel`); the pages render their state, the tests drive them on MockRaven |
 | `src/Raven.Windows/Themes/` | `Light.xaml`, `Dark.xaml` (colours from `tokens.json`), `Raven.xaml` (theme dictionaries incl. high contrast, spacing, radii, layout, Segoe UI Variable / Cascadia Mono type, named styles) |
@@ -460,6 +481,15 @@ would feel foreign. What changed from the earlier look, and how:
 
 ## Unverified (could not be checked on the Mac this was written on)
 
+- **Round W1 (photos and pictures in the shared code, 2026-11-30) was never compiled or run.**
+  Checked by reading and by Python scripts: the strict JPEG walk, the header count, the layout and
+  Move and zoom numbers and the picture checks emulated line for line with the Linux app's test
+  cases; the photo and picture texts equal the Linux app's; the core's `check_strings.py`;
+  brackets balance. New tests that CI runs first: `JpegCheckTests`, `ImageHeaderTests`,
+  `PhotoRulesTests`, `PictureRulesTests`, `MediaViewModelTests`, `MockMediaTests`,
+  `WindowsTextTests`. The two WinUI changes of this round (the Locked screen when the poll says
+  locked, a photo row's words) were never run.
+
 - **The Calm restyle (2026-10-28) was never run.** Written on a Mac without .NET; since then it
   was compiled on Windows (CI, and the Release build of the package), but no screenshots. It was checked by reading, by an independent read-only review
   for compile errors (two found and fixed: `Grid.SetColumn` on a `UIElement`, an `x:Double` resource
@@ -542,6 +572,13 @@ would feel foreign. What changed from the earlier look, and how:
   was not observed on Windows.
 
 ## Open issues
+
+- Photos and profile pictures have no screens yet: photo bubbles and the viewer with Save, sending
+  (+, drop, paste), friends' pictures in the avatars, and Settings > Your picture with Move and
+  zoom. The shared code and its view models are there (`Media/`, `ViewModels/`), and the mock's
+  demo photos and pictures wait behind its `mediaDemo` switch until the screens show them.
+- The photo and picture texts live in `Text/strings.windows.json` (the Linux app's words) until the
+  shared table has them.
 
 - Calm items left out because the engine doesn't report or keep them (honest states only): "Start
   Raven when I log in" (General) and "Lock Raven when this app is idle" (Lock). They come with
