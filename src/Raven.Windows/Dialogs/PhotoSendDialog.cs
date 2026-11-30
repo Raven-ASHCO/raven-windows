@@ -62,8 +62,10 @@ internal sealed class PhotoSendDialog : ContentDialog
             PlaceholderText = captionText,
             TextWrapping = TextWrapping.Wrap,
             MaxHeight = 120,
-            // The direction of what is typed (right to left words start on the right).
+            // The direction of what is typed, and its side with it (right to left words start and
+            // sit on the right): both follow the one content, and nothing sets a side.
             TextReadingOrder = TextReadingOrder.DetectFromContent,
+            TextAlignment = TextAlignment.DetectFromContent,
             // A dropped file never becomes its path in the caption.
             AllowDrop = false,
         };
