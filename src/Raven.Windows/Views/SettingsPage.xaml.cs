@@ -55,6 +55,8 @@ public sealed partial class SettingsPage : UserControl
     private string? _current;
     private InfoBar? _error;
     private bool _choosing;
+    /// <summary>General's Your picture card, while General is shown.</summary>
+    private YourPictureCard? _pictureCard;
 
     /// <param name="onErased">Called after privacy.erase succeeded (the window starts over at Welcome).</param>
     /// <param name="openNetwork">Shows the Network page.</param>
@@ -115,6 +117,16 @@ public sealed partial class SettingsPage : UserControl
         }
         await _vm.LoadAsync();
         if (_vm.Lock.State is LockState state) _session.SetLock(state);
+        try
+        {
+            // Your picture and its counts, fresh each time Settings opens (the card follows).
+            await _session.Picture.LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            // A lock: the Locked screen shows. The card stays hidden until it knows.
+            System.Diagnostics.Debug.WriteLine("Raven: picture.mine: " + ex.Message);
+        }
         if (_current is null) Open(SettingsSections.General);
         // The licences page shows nothing of the engine's: it keeps its place and its search.
         else if (!OnLicencesPage) Render(animate: false);
@@ -226,6 +238,9 @@ public sealed partial class SettingsPage : UserControl
     private void Render(bool animate)
     {
         _ = animate;
+        // The card of the page drawn before follows nothing any more.
+        _pictureCard?.Detach();
+        _pictureCard = null;
         _error = new InfoBar { IsClosable = true, IsOpen = false };
         Ui.CollapseWhenClosed(_error);
         var page = new StackPanel { Spacing = 0 };
@@ -363,6 +378,9 @@ public sealed partial class SettingsPage : UserControl
     {
         RavenSettings s = _session.Settings;
         Heading(page, Loc.Get("settings.general"), Loc.Get("settings.general.lead"));
+        // Your picture (only where the engine has pictures).
+        _pictureCard = new YourPictureCard(_session);
+        page.Children.Add(_pictureCard.Root);
         StackPanel group = Group(page);
 
         var name = new TextBox

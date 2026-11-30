@@ -4,6 +4,7 @@ using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Raven.Windows.Core.Media;
 using Raven.Windows.Core.Presentation;
 using Windows.UI.ViewManagement;
 
@@ -595,6 +596,44 @@ public static class Motion
         var sb = new Storyboard();
         AddCurve(sb, turn, "Angle", -3, 0, CalmMs.SheetIn, MotionCurves.Sheet);
         AddCurve(sb, photo, "Opacity", 0, 1, CalmMs.SheetIn, MotionCurves.Arrive);
+        Run(sb);
+    }
+
+    /// <summary>
+    /// Move and zoom's own motion, "iris": the round window opens from its middle as a camera's
+    /// iris, from 0.12 of its width, quick at first, a touch past open, then settled (620 ms,
+    /// PictureCrop.Iris, the Linux app's), and the photo under it comes up from 0.4 as it opens.
+    /// With reduced motion the window is open at once. The radii are layout values (dependent
+    /// animations), animated only for these 620 ms.
+    /// </summary>
+    public static void Iris(EllipseGeometry hole, EllipseGeometry edge, UIElement photo, double radius)
+    {
+        hole.RadiusX = radius;
+        hole.RadiusY = radius;
+        edge.RadiusX = radius - 0.75;
+        edge.RadiusY = radius - 0.75;
+        photo.Opacity = 1;
+        if (!Enabled) return;
+        int steps = MotionCurves.StepsFor(PictureCrop.IrisMs);
+        var holeFrames = new List<(double Time, double Value)>();
+        var edgeFrames = new List<(double Time, double Value)>();
+        var photoFrames = new List<(double Time, double Value)>();
+        for (int i = 0; i <= steps; i++)
+        {
+            double t = (double)i / steps;
+            double open = PictureCrop.Iris(t);
+            double r = radius * (PictureCrop.IrisFrom + (1 - PictureCrop.IrisFrom) * open);
+            holeFrames.Add((t, r));
+            edgeFrames.Add((t, Math.Max(r - 0.75, 0.5)));
+            photoFrames.Add((t, Math.Min(0.4 + 0.6 * open, 1.0)));
+        }
+        var sb = new Storyboard();
+        foreach (string axis in new[] { "RadiusX", "RadiusY" })
+        {
+            AddFrames(sb, hole, axis, PictureCrop.IrisMs, holeFrames).EnableDependentAnimation = true;
+            AddFrames(sb, edge, axis, PictureCrop.IrisMs, edgeFrames).EnableDependentAnimation = true;
+        }
+        AddFrames(sb, photo, "Opacity", PictureCrop.IrisMs, photoFrames);
         Run(sb);
     }
 

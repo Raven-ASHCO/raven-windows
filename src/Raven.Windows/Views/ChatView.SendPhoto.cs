@@ -134,7 +134,7 @@ public sealed partial class ChatView
             NotReadable(PhotoOrigin.Chosen);
             return;
         }
-        CheckedImage? image = await ReadFileAsync(file.Path);
+        CheckedImage? image = await Pixels.ReadFileAsync(file.Path);
         if (!Still(address, generation)) return;
         if (image is null)
         {
@@ -192,7 +192,7 @@ public sealed partial class ChatView
                     else if (PhotoRules.IsPhotoName(file.Name))
                     {
                         tried = true;
-                        image = await ReadFileAsync(file.Path);
+                        image = await Pixels.ReadFileAsync(file.Path);
                     }
                 }
             }
@@ -258,7 +258,7 @@ public sealed partial class ChatView
                 {
                     if (PhotoRules.LocalFile(file.Path))
                     {
-                        CheckedImage? fromFile = await ReadFileAsync(file.Path);
+                        CheckedImage? fromFile = await Pixels.ReadFileAsync(file.Path);
                         if (Still(address, generation)) await PastedPhotoAsync(address, fromFile, generation);
                         return;
                     }
@@ -320,21 +320,6 @@ public sealed partial class ChatView
     }
 
     // ------------------------------------------------------------------ reading and making ready
-
-    /// <summary>A picture file of this computer, read whole (at most 100 MiB) and counted from its header; null when it is no photo Raven makes ready.</summary>
-    private static async Task<CheckedImage?> ReadFileAsync(string path)
-    {
-        try
-        {
-            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81_920, useAsync: true);
-            return await CheckedImage.ReadAsync(stream);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine("Raven: a picture file could not be read: " + ex.Message);
-            return null;
-        }
-    }
 
     /// <summary>Image data of a drop or the clipboard (its bytes, never a link), counted from its header; null when it is no photo Raven makes ready.</summary>
     private static async Task<CheckedImage?> ReadBitmapAsync(DataPackageView data)

@@ -452,6 +452,39 @@ public static class PhotoRules
         _ => (0, false),
     };
 
+    /// <summary>
+    /// Pixels (one value each, row after row from the top) stood upright as <see cref="Orientation"/>
+    /// says: mirrored left to right first when <paramref name="mirror"/>, then turned clockwise by
+    /// <paramref name="degrees"/> (0, 90, 180 or 270; any other value turns nothing). Turned a
+    /// quarter, the width and the height change places. What Move and zoom shows and cuts.
+    /// </summary>
+    public static T[] StandUpright<T>(ReadOnlySpan<T> pixels, int width, int height, int degrees, bool mirror, out int uprightWidth, out int uprightHeight)
+    {
+        if (width <= 0 || height <= 0 || pixels.Length != width * height)
+            throw new ArgumentException("the pixels are not width by height", nameof(pixels));
+        bool sideways = degrees is 90 or 270;
+        uprightWidth = sideways ? height : width;
+        uprightHeight = sideways ? width : height;
+        var upright = new T[pixels.Length];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                // (x, y) in the mirrored picture is (width - 1 - x, y) in the stored one.
+                T pixel = pixels[y * width + (mirror ? width - 1 - x : x)];
+                (int ux, int uy) = degrees switch
+                {
+                    90 => (height - 1 - y, x),
+                    180 => (width - 1 - x, height - 1 - y),
+                    270 => (y, width - 1 - x),
+                    _ => (x, y),
+                };
+                upright[uy * uprightWidth + ux] = pixel;
+            }
+        }
+        return upright;
+    }
+
     /// <summary>The kinds of file the + button offers, by their ending (the formats ImageHeader reads); a dropped or pasted file of another kind is no photo.</summary>
     public static readonly IReadOnlyList<string> SendTypes = new[]
     {

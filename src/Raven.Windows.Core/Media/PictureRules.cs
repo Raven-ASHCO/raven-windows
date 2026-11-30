@@ -267,6 +267,22 @@ public static class PictureCrop
     public const double Step = 10.0;
     /// <summary>One press of + or - (or a turn of the wheel) looks this much closer or wider.</summary>
     public const double ZoomStep = 1.25;
+    /// <summary>The Zoom slider moves this much a key, and this much a page (1: the photo just fills the window).</summary>
+    public const double SliderStep = 0.05;
+    public const double SliderPage = 0.25;
+    /// <summary>How long the round window takes to open as Move and zoom comes up, and the hole it opens from (a part of the window).</summary>
+    public const int IrisMs = 620;
+    public const double IrisFrom = 0.12;
+
+    /// <summary>
+    /// How far the round window is open at <paramref name="t"/> (0 to 1 of <see cref="IrisMs"/>):
+    /// quick at first, a touch past open, then settled, as a camera's iris (the Linux app's iris).
+    /// </summary>
+    public static double Iris(double t)
+    {
+        double u = Math.Clamp(t, 0.0, 1.0) - 1.0;
+        return 1.0 + 2.2 * u * u * u + 1.2 * u * u;
+    }
 
     /// <summary>How many points one pixel takes when the photo just fills the window.</summary>
     public static double Fill((double W, double H) photo, double d) => d / Math.Max(Math.Min(photo.W, photo.H), 1.0);

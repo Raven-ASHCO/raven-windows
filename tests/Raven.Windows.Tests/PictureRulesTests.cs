@@ -211,6 +211,17 @@ public sealed class PictureRulesTests
         Assert.AreEqual((0, 10, 10), PictureCrop.Cut((-5.0, 14.0, 50.0), 10, 20));
     }
 
+    /// <summary>Move and zoom's round window opens from shut, a touch past open, and settles (the Linux app's test).</summary>
+    [TestMethod]
+    public void TheIrisOpensATouchPastAndSettles()
+    {
+        Assert.AreEqual(0.0, PictureCrop.Iris(0.0), 1e-9);
+        Assert.AreEqual(1.0, PictureCrop.Iris(1.0), 1e-9);
+        Assert.AreEqual(1.0, PictureCrop.Iris(2.0), 1e-9, "after its time it stays open");
+        double peak = Enumerable.Range(1, 99).Select(i => PictureCrop.Iris(i / 100.0)).Max();
+        Assert.IsTrue(peak > 1.0 && peak < 1.06, peak.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     [TestMethod]
     public void SettingsSaysHowFarThePictureIs()
     {

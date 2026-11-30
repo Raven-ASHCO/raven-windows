@@ -33,5 +33,6 @@
   "windows.picture.haveIt": "{have} of {n} friends have it.",
   "windows.picture.limit": "You can set a picture 3 times a day. Try again tomorrow.",
   "windows.picture.notUsable": "Raven could not use this picture.",
-  "windows.picture.zoom": "Zoom"
+  "windows.picture.zoom": "Zoom",
+  "windows.picture.keys": "Arrow keys move the photo. Plus and minus zoom."
 }

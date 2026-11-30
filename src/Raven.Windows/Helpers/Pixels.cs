@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,6 +23,8 @@ namespace Raven.Windows.Helpers;
 /// only in memory (MediaKeeper). A picture of this computer to send (chosen, dropped or pasted) is
 /// counted from its header first (CheckedImage) and decoded by the decoder of its kind only when
 /// that decoder reads no more than the header said; what goes is a JPEG drawn anew from its pixels.
+/// A photo chosen for your picture is read the same way, then stands upright under Move and zoom's
+/// round window (<see cref="CropPhoto"/>), and your picture is drawn anew from the square cut from it.
 /// </summary>
 internal static class Pixels
 {
@@ -144,13 +147,7 @@ internal static class Pixels
             (int degrees, bool mirror) = PhotoRules.Orientation(await OrientationAsync(decoder));
             SoftwareBitmap flat = OnWhite(decoded);
             if (!ReferenceEquals(flat, decoded)) decoded.Dispose();
-            return new Upright(flat, degrees switch
-            {
-                90 => BitmapRotation.Clockwise90Degrees,
-                180 => BitmapRotation.Clockwise180Degrees,
-                270 => BitmapRotation.Clockwise270Degrees,
-                _ => BitmapRotation.None,
-            }, mirror ? BitmapFlip.Horizontal : BitmapFlip.None);
+            return new Upright(flat, degrees, mirror);
         }
         catch (Exception ex)
         {
@@ -208,14 +205,15 @@ internal static class Pixels
     public sealed class Upright : IDisposable
     {
         private readonly SoftwareBitmap _bitmap;
-        private readonly BitmapRotation _rotation;
-        private readonly BitmapFlip _flip;
+        private readonly int _degrees;
+        private readonly bool _mirror;
 
-        internal Upright(SoftwareBitmap bitmap, BitmapRotation rotation, BitmapFlip flip)
+        /// <param name="degrees">Turned this far clockwise (0, 90, 180 or 270) after the mirror, to stand upright (PhotoRules.Orientation).</param>
+        internal Upright(SoftwareBitmap bitmap, int degrees, bool mirror)
         {
             _bitmap = bitmap;
-            _rotation = rotation;
-            _flip = flip;
+            _degrees = degrees;
+            _mirror = mirror;
         }
 
         /// <summary>PhotoSender.Encode: upright, its long side at most <paramref name="side"/> px, at <paramref name="quality"/>.</summary>
@@ -223,10 +221,116 @@ internal static class Pixels
         {
             ct.ThrowIfCancellationRequested();
             (int w, int h) = PhotoRules.FitLongSide(_bitmap.PixelWidth, _bitmap.PixelHeight, side);
-            return EncodeJpegAsync(_bitmap, quality, w, h, _rotation, _flip);
+            BitmapRotation rotation = _degrees switch
+            {
+                90 => BitmapRotation.Clockwise90Degrees,
+                180 => BitmapRotation.Clockwise180Degrees,
+                270 => BitmapRotation.Clockwise270Degrees,
+                _ => BitmapRotation.None,
+            };
+            return EncodeJpegAsync(_bitmap, quality, w, h, rotation, _mirror ? BitmapFlip.Horizontal : BitmapFlip.None);
+        }
+
+        /// <summary>
+        /// Its pixels stood upright (PhotoRules.StandUpright: the mirror, then the turn, off the UI
+        /// thread), as Move and zoom shows and cuts them. UI thread: the window's image is made here.
+        /// </summary>
+        public async Task<CropPhoto> StandAsync()
+        {
+            int width = _bitmap.PixelWidth;
+            int height = _bitmap.PixelHeight;
+            var stored = new byte[4 * width * height];
+            _bitmap.CopyToBuffer(stored.AsBuffer());
+            int degrees = _degrees;
+            bool mirror = _mirror;
+            (byte[] Pixels, int Width, int Height) upright = await Task.Run(() =>
+            {
+                uint[] stood = PhotoRules.StandUpright<uint>(MemoryMarshal.Cast<byte, uint>(stored.AsSpan()), width, height, degrees, mirror,
+                    out int w, out int h);
+                return (MemoryMarshal.AsBytes(stood.AsSpan()).ToArray(), w, h);
+            });
+            return new CropPhoto(upright.Pixels, upright.Width, upright.Height);
         }
 
         public void Dispose() => _bitmap.Dispose();
+    }
+
+    /// <summary>
+    /// The photo chosen for your picture, upright, as it stands under Move and zoom's round window:
+    /// its pixels (BGRA, solid, at most 2,048 px on the long side) and the image the window shows,
+    /// in memory only and outside the keeper's count (one at a time, while Move and zoom is open).
+    /// Disposed when the window closes: both go.
+    /// </summary>
+    public sealed class CropPhoto : IDisposable
+    {
+        private byte[]? _pixels;
+
+        internal CropPhoto(byte[] pixels, int width, int height)
+        {
+            _pixels = pixels;
+            Width = width;
+            Height = height;
+            using SoftwareBitmap bitmap = SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, width, height,
+                BitmapAlphaMode.Premultiplied);
+            Source = Show(bitmap).Source;
+        }
+
+        public int Width { get; }
+
+        public int Height { get; }
+
+        /// <summary>What the round window shows; null once the photo went.</summary>
+        public ImageSource? Source { get; private set; }
+
+        /// <summary>The square under the round window (PictureCrop.Cut) as pixels of its own; null for a square outside the photo, or once it went.</summary>
+        public SoftwareBitmap? Cut((int X, int Y, int Side) square)
+        {
+            (int x, int y, int side) = square;
+            if (_pixels is null || side < 1 || x < 0 || y < 0 || x + side > Width || y + side > Height) return null;
+            var cut = new byte[4 * side * side];
+            for (int row = 0; row < side; row++)
+                // System's Buffer, not Windows.Storage.Streams.Buffer.
+                System.Buffer.BlockCopy(_pixels, ((y + row) * Width + x) * 4, cut, row * side * 4, side * 4);
+            return SoftwareBitmap.CreateCopyFromBuffer(cut.AsBuffer(), BitmapPixelFormat.Bgra8, side, side, BitmapAlphaMode.Premultiplied);
+        }
+
+        public void Dispose()
+        {
+            _pixels = null;
+            Source = null;
+        }
+    }
+
+    /// <summary>
+    /// Your picture from the square cut under the round window (PhotoSender.MakePictureAsync draws
+    /// it at each of the iPhone's steps, square, and its preview): null when it could not be.
+    /// </summary>
+    public static async Task<(CheckedJpeg Picture, CheckedJpeg Preview)?> PictureAsync(CropPhoto photo, (int X, int Y, int Side) square)
+    {
+        if (photo.Cut(square) is not { } cut) return null;
+        using (cut)
+        {
+            return await PhotoSender.MakePictureAsync((side, quality, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return EncodeJpegAsync(cut, quality, side, side);
+            });
+        }
+    }
+
+    /// <summary>A picture file of this computer, read whole (at most 100 MiB) and counted from its header; null when it is no photo Raven makes ready.</summary>
+    public static async Task<CheckedImage?> ReadFileAsync(string path)
+    {
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81_920, useAsync: true);
+            return await CheckedImage.ReadAsync(stream);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Raven: a picture file could not be read: " + ex.Message);
+            return null;
+        }
     }
 
     /// <summary>The pixels copied into an image the screen shows (UI thread); the bitmap may go afterwards.</summary>

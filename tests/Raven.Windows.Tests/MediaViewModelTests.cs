@@ -495,5 +495,41 @@ public sealed class MediaViewModelTests
         Assert.IsFalse(string.IsNullOrEmpty(path));
         Assert.IsFalse(File.Exists(path), "the staged file went");
     }
+
+    /// <summary>Your picture: the first of the iPhone's steps that fits 60,000 bytes, then its preview; what its friends would refuse never goes.</summary>
+    [TestMethod]
+    public async Task YourPicture_IsTheFirstStepThatFits_WithAPreviewThatPasses()
+    {
+        var fits = new FakeEncoder(i => i == 0 ? Ali : AliPreview);
+        (CheckedJpeg Picture, CheckedJpeg Preview)? made = await PhotoSender.MakePictureAsync(fits.Encode);
+        Assert.IsNotNull(made);
+        Assert.AreEqual((384, 384), (made.Value.Picture.Shape.Width, made.Value.Picture.Shape.Height));
+        Assert.AreEqual((32, 32), (made.Value.Preview.Shape.Width, made.Value.Preview.Shape.Height));
+        CollectionAssert.AreEqual(new[] { (384, 70), (32, 40) }, fits.Asked);
+        Assert.IsTrue(PictureRules.Sendable(made.Value.Picture.ToArray(), made.Value.Preview.ToArray()));
+
+        byte[] heavy = Ali;
+        Array.Resize(ref heavy, PictureRules.PictureMaxBytes + 1);
+        var tooHeavy = new FakeEncoder(_ => heavy);
+        Assert.IsNull(await PhotoSender.MakePictureAsync(tooHeavy.Encode));
+        CollectionAssert.AreEqual(PictureRules.Steps().ToArray(), tooHeavy.Asked, "every step, then nothing");
+
+        var fitsLater = new FakeEncoder(i => i < 3 ? heavy : i == 3 ? Ali : AliPreview);
+        Assert.IsNotNull(await PhotoSender.MakePictureAsync(fitsLater.Encode));
+        Assert.AreEqual((384, 55), fitsLater.Asked[3]);
+        Assert.AreEqual(5, fitsLater.Asked.Count);
+
+        var noPreview = new FakeEncoder(_ => Ali);
+        Assert.IsNull(await PhotoSender.MakePictureAsync(noPreview.Encode), "a picture is no preview");
+        Assert.AreEqual(1 + PhotoRules.PreviewSides.Count * PhotoRules.PreviewQualities.Count, noPreview.Asked.Count);
+
+        var refused = new FakeEncoder(_ => JpegFixtures.Progressive);
+        Assert.IsNull(await PhotoSender.MakePictureAsync(refused.Encode));
+        Assert.AreEqual(1, refused.Asked.Count);
+
+        var unreadable = new FakeEncoder(_ => null);
+        Assert.IsNull(await PhotoSender.MakePictureAsync(unreadable.Encode));
+        Assert.AreEqual(1, unreadable.Asked.Count);
+    }
 #endif
 }

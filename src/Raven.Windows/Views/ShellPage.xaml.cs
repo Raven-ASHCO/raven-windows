@@ -129,12 +129,16 @@ public sealed partial class ShellPage : UserControl
         _chat?.DropImages();
     }
 
-    /// <summary>Your picture (picture.mine): your avatars follow it. Pictures off (NOT_AVAILABLE_YET) or any failure: letters only.</summary>
+    /// <summary>
+    /// Your picture (picture.mine, RavenSession.Picture): your avatars and Settings' card follow it.
+    /// Pictures off (NOT_AVAILABLE_YET) or any failure: letters only (a failure is asked again with
+    /// the next rows).
+    /// </summary>
     private async Task LoadMyPictureAsync()
     {
         try
         {
-            _session.Avatars.SetMine(await _session.Engine.PictureMineAsync());
+            await _session.Picture.LoadAsync();
         }
         catch (Exception ex)
         {
@@ -719,6 +723,8 @@ public sealed partial class ShellPage : UserControl
         }
         // A friend no longer verified, blocked or removed takes their picture out of memory.
         _session.Avatars.KeepOnly(contacts);
+        // picture.mine failed last time (not "not in this engine"): asked again with the rows.
+        if (_session.Picture.AskAgain) _ = LoadMyPictureAsync();
 
         ApplySearch();
         if (_rows.Count == 0 && Body.Content is not (NetworkPage or NetworkCheckPage or SecurityPage or SettingsPage or GroupChatView)) ShowEmptyState();
@@ -982,8 +988,8 @@ public sealed partial class ShellPage : UserControl
                 break;
 
             case EventKinds.PictureMine when e.Mine is not null:
-                // Your picture or its counts changed: your avatars follow.
-                _session.Avatars.SetMine(e.Mine);
+                // Your picture or its counts changed: Settings' card and your avatars follow.
+                _session.Picture.Apply(e);
                 break;
 
             case EventKinds.GroupMessage when e.Group is not null:

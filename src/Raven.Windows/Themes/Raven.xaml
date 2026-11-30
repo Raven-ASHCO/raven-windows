@@ -1224,6 +1224,12 @@
     <Style x:Key="RavenSeparatorStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource RavenBorderBrush}" />
     </Style>
+    <!-- Move and zoom: the ring round the photo while it has the keyboard (Dialogs/MoveAndZoomDialog.cs). -->
+    <Style x:Key="RavenCropFocusStyle" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{ThemeResource RavenFocusBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="4" />
+    </Style>
     <Style x:Key="RavenStatSuccessStyle" TargetType="Border" BasedOn="{StaticResource RavenPillStyle}">
         <Setter Property="Background" Value="{ThemeResource RavenSuccessSoftBrush}" />
     </Style>

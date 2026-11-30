@@ -55,6 +55,43 @@ public static class PhotoSender
     }
 
     /// <summary>
+    /// Your picture made to travel (the iPhone's and Mac's PicturePrep, the Linux app's
+    /// make_picture): the square under Move and zoom's round window drawn at each of
+    /// <see cref="PictureRules.Steps"/> until its JPEG, made ready to travel, fits 60,000 bytes; that
+    /// one must pass the check its friends' apps make, and so must its preview (32 px, then 16, at
+    /// falling qualities). Null when it could not be drawn, or none passes.
+    /// </summary>
+    public static async Task<(CheckedJpeg Picture, CheckedJpeg Preview)?> MakePictureAsync(Encode encode, CancellationToken ct = default)
+    {
+        foreach ((int side, int quality) in PictureRules.Steps())
+        {
+            ct.ThrowIfCancellationRequested();
+            byte[]? encoded = await encode(side, quality, ct).ConfigureAwait(false);
+            if (encoded is null) return null;
+            byte[]? ready = JpegCheck.ForSending(encoded);
+            if (ready is null) return null;
+            if (ready.Length > PictureRules.PictureMaxBytes) continue;
+            CheckedJpeg? picture = PictureRules.CheckPicture(ready, out _);
+            if (picture is null) return null;
+            foreach (int previewSide in PhotoRules.PreviewSides)
+            {
+                foreach (int previewQuality in PhotoRules.PreviewQualities)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    byte[]? small = await encode(previewSide, previewQuality, ct).ConfigureAwait(false);
+                    if (small is null) return null;
+                    byte[]? smallReady = JpegCheck.ForSending(small);
+                    if (smallReady is null) continue;
+                    CheckedJpeg? preview = PictureRules.CheckPreview(smallReady, out _);
+                    if (preview is not null) return (picture, preview);
+                }
+            }
+            return null;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Sends the photo with what was typed as its caption (trimmed, cut at 2,000 UTF-8 bytes): it
     /// stages a file, writes the photo there and calls attachments.send. The row comes back at once.
     /// </summary>

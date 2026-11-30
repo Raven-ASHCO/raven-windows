@@ -331,6 +331,32 @@ public sealed class PhotoRulesTests
         Assert.AreEqual((0, false), PhotoRules.Orientation(9));
     }
 
+    /// <summary>The pixels under Move and zoom's round window stand as the grids above, row after row.</summary>
+    [TestMethod]
+    public void ThePixelsStandUprightAsEachOrientationSays()
+    {
+        int[] stored = { 1, 2, 3, 4, 5, 6 }; // 3 wide, 2 high
+        var meant = new Dictionary<int, (int Width, int Height, int[] Pixels)>
+        {
+            [1] = (3, 2, new[] { 1, 2, 3, 4, 5, 6 }),
+            [2] = (3, 2, new[] { 3, 2, 1, 6, 5, 4 }),
+            [3] = (3, 2, new[] { 6, 5, 4, 3, 2, 1 }),
+            [4] = (3, 2, new[] { 4, 5, 6, 1, 2, 3 }),
+            [5] = (2, 3, new[] { 1, 4, 2, 5, 3, 6 }),
+            [6] = (2, 3, new[] { 4, 1, 5, 2, 6, 3 }),
+            [7] = (2, 3, new[] { 6, 3, 5, 2, 4, 1 }),
+            [8] = (2, 3, new[] { 3, 6, 2, 5, 1, 4 }),
+        };
+        foreach ((int exif, (int Width, int Height, int[] Pixels) want) in meant)
+        {
+            (int degrees, bool mirror) = PhotoRules.Orientation(exif);
+            int[] upright = PhotoRules.StandUpright<int>(stored, 3, 2, degrees, mirror, out int width, out int height);
+            Assert.AreEqual((want.Width, want.Height), (width, height), $"orientation {exif}: sides");
+            CollectionAssert.AreEqual(want.Pixels, upright, $"orientation {exif}");
+        }
+        Assert.ThrowsExactly<ArgumentException>(() => PhotoRules.StandUpright<int>(stored, 2, 2, 0, false, out _, out _));
+    }
+
     private static int[,] Mirror(int[,] g)
     {
         int rows = g.GetLength(0), cols = g.GetLength(1);

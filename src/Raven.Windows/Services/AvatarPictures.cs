@@ -35,6 +35,11 @@ public sealed class AvatarPictures
     {
         _session = session;
         session.Media.Dropped += DropAll;
+        // Your picture as Settings knows it (picture.mine, the picture_mine event, a picture just set or removed).
+        session.Picture.Changed += () =>
+        {
+            if (session.Picture.Mine is PictureMine mine) SetMine(mine);
+        };
     }
 
     /// <summary>
@@ -69,7 +74,7 @@ public sealed class AvatarPictures
         Show(avatar, PictureOwner.Me, _myPicture is null ? null : PictureRules.MyMember(_myPicture));
     }
 
-    /// <summary>picture.mine or the picture_mine event: your avatars follow.</summary>
+    /// <summary>picture.mine or the picture_mine event (through RavenSession.Picture): your avatars follow.</summary>
     public void SetMine(PictureMine mine)
     {
         if (_session.Media.IsLocked) return;

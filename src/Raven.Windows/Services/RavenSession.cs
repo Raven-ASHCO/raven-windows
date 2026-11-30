@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media;
 using Raven.Windows.Core.Engine;
 using Raven.Windows.Core.Media;
 using Raven.Windows.Core.Presentation;
+using Raven.Windows.Core.ViewModels;
 using Raven.Windows.Helpers;
 
 namespace Raven.Windows.Services;
@@ -38,6 +39,9 @@ public sealed class RavenSession
         _pollTimer.Interval = TimeSpan.FromMilliseconds(MotionTokens.PollWindowMs);
         _pollTimer.IsRepeating = true;
         _pollTimer.Tick += (_, _) => _ = PollOnceAsync();
+        Picture = new YourPictureViewModel(Engine);
+        // A lock: what Settings knew of your picture goes, and answers from before it are dropped.
+        Media.Dropped += Picture.Lock;
         Avatars = new AvatarPictures(this);
     }
 
@@ -52,6 +56,13 @@ public sealed class RavenSession
 
     /// <summary>The pictures in the avatars, friends' and yours (they hold only what <see cref="Media"/> holds).</summary>
     public AvatarPictures Avatars { get; }
+
+    /// <summary>
+    /// Your picture (picture.mine and its changes): Settings' card shows it, and your avatars follow
+    /// it (<see cref="AvatarPictures"/>). Asked when the chats load, when Settings opens, and again at
+    /// the next rows after a failure; the picture_mine event keeps it current.
+    /// </summary>
+    public YourPictureViewModel Picture { get; }
 
     public RavenSettings Settings { get; private set; } = new();
 
