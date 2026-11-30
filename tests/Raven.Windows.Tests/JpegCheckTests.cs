@@ -47,6 +47,7 @@ public sealed class JpegCheckTests
     private const byte SOF0 = 0xC0;
     private const byte DHT = 0xC4;
     private const byte DQT = 0xDB;
+    private const byte DRI = 0xDD;
     private const byte APP0 = 0xE0;
     private const byte COM = 0xFE;
 
@@ -295,6 +296,146 @@ public sealed class JpegCheckTests
         byte[] four = (byte[])photo.Clone();
         four[sof + 9] = 4;
         Assert.AreEqual("the number of components", Rule(four));
+    }
+
+    // ------------------------------------------------- one case for each rule (review W1, L4)
+
+    /// <summary>
+    /// One crafted file for each rule of the walk, each refused by that rule's own words, so taking
+    /// any guard out of the walk makes this test fail (checked with a Python mirror of the walk,
+    /// every guard taken out in turn). Built from the fixtures: Glycin (4:4:4, two quantization and
+    /// four Huffman tables, no restart interval), Colour (4:2:0, a restart interval of 6 and three
+    /// restart markers) and Grey (one component, one table of each kind).
+    /// </summary>
+    [TestMethod]
+    public void EveryRuleOfTheWalkHasItsOwnCase()
+    {
+        List<(string Name, string Rule, byte[] Jpeg)> cases = EveryRuleCases();
+        Assert.AreEqual(41, cases.Count);
+        foreach ((string name, string rule, byte[] jpeg) in cases)
+        {
+            Assert.AreEqual(JpegProblem.Refused(rule), JpegCheck.Check(jpeg, PhotoBytes, PhotoSide, false, out _), name);
+        }
+    }
+
+    private static List<(string Name, string Rule, byte[] Jpeg)> EveryRuleCases()
+    {
+        byte[] glycin = JpegFixtures.Glycin;
+        byte[] colour = JpegFixtures.Colour;
+        byte[] grey = JpegFixtures.Grey;
+        int sof = At(SOF0, glycin);
+        int dqt = At(DQT, glycin);
+        int sos = PartsOf(glycin).ScanStart;
+        int scanEnd = sos + 2 + SegmentLength(glycin, sos);
+        int dri = At(DRI, colour);
+        int greySos = PartsOf(grey).ScanStart;
+        int n = colour.Length;
+        int lastRestart = colour.Length - 2;
+        while (!(colour[lastRestart] == 0xFF && colour[lastRestart + 1] >= 0xD0 && colour[lastRestart + 1] <= 0xD7)) lastRestart--;
+        byte[] frame = BodyOf(SOF0, glycin);
+        byte[] plainJfif = Concat(Ascii("JFIF\0"), new byte[] { 1, 1, 0, 0, 1, 0, 1, 0, 0 });
+
+        return new List<(string Name, string Rule, byte[] Jpeg)>
+        {
+            // The segments.
+            ("a length of 1", "a segment's length", Setting(Setting(glycin, dqt + 2, 0), dqt + 3, 1)),
+            ("a byte where a marker should be", "a marker is missing", Setting(glycin, sof, 0x00)),
+            ("a second JFIF header", "the order of the segments", Inserting(APP0, plainJfif, glycin)),
+            ("two frames", "two frames", Inserting(SOF0, frame, glycin)),
+            ("tables before the JFIF header", "no JFIF header", MovedFirst(DQT, glycin)),
+            ("the frame before the JFIF header", "no JFIF header", MovedFirst(SOF0, glycin)),
+            ("a Huffman table before the JFIF header", "no JFIF header", MovedFirst(DHT, glycin)),
+            ("the restart interval before the JFIF header", "no JFIF header", MovedFirst(DRI, colour)),
+            ("no frame", "a scan before its frame", Without(SOF0, glycin)),
+            // The restart interval and its markers.
+            ("two restart intervals", "two restart intervals", Inserting(DRI, BodyOf(DRI, colour), colour)),
+            ("a restart interval of three bytes", "the restart interval's length", Replacing(DRI, new byte[] { 0, 6, 0 }, colour)),
+            ("a restart interval of 0", "a restart interval of 0", Setting(Setting(colour, dri + 4, 0), dri + 5, 0)),
+            ("one restart marker more", "too many restart markers", Concat(colour[..(n - 2)], new byte[] { 0xFF, 0xD3 }, colour[(n - 2)..])),
+            ("the last restart marker gone", "too few restart markers", Concat(colour[..lastRestart], colour[(lastRestart + 2)..])),
+            // Quantization tables.
+            ("a quantization table of 66 bytes", "a quantization table's length", Inserting(DQT, Concat(new byte[] { 2 }, Enumerable.Repeat((byte)1, 65).ToArray()), glycin)),
+            ("an empty quantization segment", "a quantization table's length", Inserting(DQT, Array.Empty<byte>(), glycin)),
+            ("a quantization table twice", "a quantization table twice", Inserting(DQT, BodyOf(DQT, glycin), glycin)),
+            ("a quantization value of 0", "a quantization value of 0", Setting(glycin, dqt + 4 + 1 + 10, 0)),
+            ("a quantization table that is not there", "a quantization table is missing", Setting(glycin, sof + 12, 3)),
+            ("a quantization table number 4", "a quantization table's number", Setting(glycin, sof + 12, 4)),
+            // The frame.
+            ("a frame of five bytes", "the frame's length", Replacing(SOF0, frame[..5], glycin)),
+            ("a frame with a byte more", "the frame's length", Replacing(SOF0, Concat(frame, new byte[] { 0 }), glycin)),
+            ("a sampling of 0", "a sampling factor", Setting(glycin, sof + 11, 0x00)),
+            ("a sampling of 3", "a sampling factor", Setting(glycin, sof + 11, 0x31)),
+            ("a second component sampled finely", "a sampling factor", Setting(glycin, sof + 14, 0x21)),
+            ("a component twice", "a component twice", Setting(Setting(glycin, sof + 13, 1), sos + 7, 1)),
+            // Huffman tables.
+            ("an empty Huffman segment", "a Huffman table's length", Inserting(DHT, Array.Empty<byte>(), glycin)),
+            ("a Huffman table of ten bytes", "a Huffman table's length", Inserting(DHT, new byte[] { 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 }, glycin)),
+            ("fewer symbols than counted", "a Huffman table's length", Inserting(DHT, Huffman(0x00, 3, 5, 0, 1), glycin)),
+            ("a Huffman table twice", "a Huffman table twice", Inserting(DHT, BodyOf(DHT, glycin), glycin)),
+            ("no codes", "Huffman counts that make no code", Inserting(DHT, Huffman(0x00, 1, 0), glycin)),
+            ("three codes of one bit", "Huffman counts that make no code", Inserting(DHT, Huffman(0x00, 1, 3, 0, 1, 2), glycin)),
+            ("a DC symbol of 12", "a Huffman symbol", Inserting(DHT, Huffman(0x00, 2, 1, 12), glycin)),
+            ("an AC symbol of size 11", "a Huffman symbol", Inserting(DHT, Huffman(0x10, 2, 1, 0x0B), glycin)),
+            ("a symbol twice", "a Huffman symbol", Inserting(DHT, Huffman(0x00, 2, 2, 3, 3), glycin)),
+            ("a Huffman table that is not there", "a Huffman table is missing", Setting(grey, greySos + 6, 0x11)),
+            // The scan.
+            ("a scan of one component", "a scan without every component", Setting(glycin, sos + 4, 1)),
+            ("a scan with another component", "a scan without every component", Setting(glycin, sos + 7, 9)),
+            ("a Huffman table number 2", "a Huffman table's number", Setting(glycin, sos + 6, 0x20)),
+            ("a scan from coefficient 1", "a scan that is not the whole spectrum", Setting(glycin, sos + 11, 1)),
+            ("a scan of one byte", "a scan too short for its picture", Concat(glycin[..scanEnd], new byte[] { 0, 0xFF, EOI })),
+        };
+    }
+
+    private static int At(byte marker, byte[] jpeg) => Segment(marker, jpeg) ?? throw new AssertFailedException("a segment " + marker.ToString("X2"));
+
+    private static byte[] Seg(byte marker, byte[] body)
+    {
+        int len = body.Length + 2;
+        return Concat(new byte[] { 0xFF, marker, (byte)(len >> 8), (byte)(len & 0xFF) }, body);
+    }
+
+    private static byte[] BodyOf(byte marker, byte[] jpeg)
+    {
+        int s = At(marker, jpeg);
+        return jpeg[(s + 4)..(s + 2 + SegmentLength(jpeg, s))];
+    }
+
+    /// <summary><paramref name="jpeg"/> with the first segment of <paramref name="marker"/> holding <paramref name="body"/> instead.</summary>
+    private static byte[] Replacing(byte marker, byte[] body, byte[] jpeg)
+    {
+        int s = At(marker, jpeg);
+        return Concat(jpeg[..s], Seg(marker, body), jpeg[(s + 2 + SegmentLength(jpeg, s))..]);
+    }
+
+    private static byte[] Without(byte marker, byte[] jpeg)
+    {
+        int s = At(marker, jpeg);
+        return Concat(jpeg[..s], jpeg[(s + 2 + SegmentLength(jpeg, s))..]);
+    }
+
+    /// <summary><paramref name="jpeg"/> with the first segment of <paramref name="marker"/> moved right after the start marker, before the JFIF header.</summary>
+    private static byte[] MovedFirst(byte marker, byte[] jpeg)
+    {
+        int s = At(marker, jpeg);
+        int e = s + 2 + SegmentLength(jpeg, s);
+        return Concat(jpeg[..2], jpeg[s..e], jpeg[2..s], jpeg[e..]);
+    }
+
+    private static byte[] Setting(byte[] jpeg, int at, byte value)
+    {
+        byte[] output = (byte[])jpeg.Clone();
+        output[at] = value;
+        return output;
+    }
+
+    /// <summary>A Huffman table's bytes: its kind, <paramref name="count"/> codes of <paramref name="length"/> bits, its symbols.</summary>
+    private static byte[] Huffman(byte kind, int length, int count, params byte[] symbols)
+    {
+        var table = new byte[17];
+        table[0] = kind;
+        table[length] = (byte)count;
+        return Concat(table, symbols);
     }
 
     /// <summary>No byte changed anywhere in a small file, and no cut, makes the walk read outside it (which would throw here).</summary>
