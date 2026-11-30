@@ -5,7 +5,9 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Raven.Windows.Core.Engine;
+#if DEBUG
 using Raven.Windows.Core.Mock;
+#endif
 using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
 using Raven.Windows.Core.ViewModels;
@@ -119,7 +121,7 @@ public sealed class E1RoundThreeTests
     /// app's sentence (first_message, next to meet_first); "meet first" is only for an ended connection.
     /// </summary>
     [TestMethod]
-    public async Task Routes_TellAFirstMessageFromAnEndedConnection()
+    public void Routes_TellAFirstMessageFromAnEndedConnection()
     {
         var first = JsonSerializer.Deserialize<ContactCarriers>("{\"away\":{\"meet_first\":true,\"first_message\":true}}", Json)!;
         CollectionAssert.AreEqual(new[] { "A first message needs you and win-c both online (Raven hasn't connected with win-c yet)." },
@@ -127,7 +129,13 @@ public sealed class E1RoundThreeTests
         var ended = JsonSerializer.Deserialize<ContactCarriers>("{\"away\":{\"meet_first\":true}}", Json)!;
         CollectionAssert.AreEqual(new[] { "To write to win-c, meet first: Raven can't hold new messages for them now." },
             ContactRoutesViewModel.AwayLines(ended, "win-c", Now).ToList());
+    }
 
+#if DEBUG
+    // MockRaven exists in Debug builds only (CI also runs these tests in Release).
+    [TestMethod]
+    public async Task Routes_TheDemoFriendNotVerifiedGetsTheFirstMessageRule()
+    {
         // The demo's friend who isn't verified was never connected with: the first-message rule.
         var engine = new MockRaven(ManualTimeProvider.StartingAt2026(), startReady: true, demoEvents: false);
         ContactRoutes rena = await engine.ContactsRoutesAsync(MockRaven.RenaAddress);
@@ -136,6 +144,7 @@ public sealed class E1RoundThreeTests
         Assert.AreEqual(Loc.Format("network.routes.awayFirstMessage", ("name", "Rena")),
             ContactRoutesViewModel.AwayLines(rena.Carriers, "Rena", Now).First());
     }
+#endif
 
     /// <summary>5. Routes names the address in use, says plainly the saved one is old, and saves the new one.</summary>
     [TestMethod]

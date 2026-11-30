@@ -3,7 +3,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Raven.Windows.Core.Engine;
+#if DEBUG
 using Raven.Windows.Core.Mock;
+#endif
 using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
 
@@ -66,6 +68,8 @@ public sealed class E1RoundTwoTests
         Assert.IsFalse(RelativeTime.DifferentDays(Now, Now, utc));
     }
 
+#if DEBUG
+    // MockRaven exists in Debug builds only (CI also runs these tests in Release).
     [TestMethod]
     public async Task AMessageThatWasNotSent_CanBeDeleted()
     {
@@ -84,4 +88,5 @@ public sealed class E1RoundTwoTests
         RavenException ex = await Assert.ThrowsExactlyAsync<RavenException>(() => engine.MessagesDeleteAsync(onItsWay.Id));
         Assert.AreEqual(RavenErrorCodes.BadRequest, ex.Code);
     }
+#endif
 }
