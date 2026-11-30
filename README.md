@@ -36,16 +36,29 @@ git submodule update --init
 compiled or run**: no build, no test run, no screenshots. It was checked by reading and by Python
 scripts only; CI's Windows job is its first build.
 
+**Release candidate, round W2 (2026-11-30): the photo and picture screens.** Also written on a Mac
+and **not compiled or run** (see "Unverified"). It fixes the findings of an independent review of
+round W1 and adds the screens below.
+
 - **Photos in chats:** on in the published version (voice notes and files stay off). The shared
   library has them: the models and API calls, the mock, the strict check every friend's photo
   passes before any decoder (a plain baseline JPEG of at most 1,048,576 bytes and 4,096 px a side,
   the same walk as the Linux and Mac apps), the pixel count of a photo to send read from its header
   (at most 120,000,000 pixels, every frame counted), the rules, and the view models, with tests.
-  The screens are not built yet: a photo shows in the chat as "Photo" and its caption, and this
-  app cannot send one yet.
+  The screens (round W2): a photo bubble with its states, decoded only near the visible area; the
+  photo's own window with Save (a copy drawn again from the pixels, named Photo, the lock checked
+  right before writing); sending with the + button, a drop or a paste of a file of this computer or
+  of image data only (a link is refused and nothing is fetched), counted from its header before
+  any decoder, and a send sheet with a caption.
 - **Profile pictures:** on in the published version. The shared library has the check of a
   friend's picture, the store of decoded pictures, Move and zoom's measures and the view model of
-  Settings > Your picture; avatars still show letters, and Settings has no Your picture yet.
+  Settings > Your picture. The screens (round W2): friends' pictures and yours in the avatars
+  (preview first, then the picture), and Settings > General > Your picture with Choose photo, Move
+  and zoom (drag, the wheel, the arrow keys, plus and minus, a Zoom slider, a focus ring and a line
+  that says the keys) and Remove picture, asked first.
+- **Images in memory:** every decoded photo and picture is kept by one keeper
+  (`RavenSession.Media`, a `MediaKeeper`) whose limits count every image kept; every lock drops
+  them all at once and closes every photo window and dialog.
 - **Tor in the package:** `raven-tor-helper.exe` ships next to `raven-node.exe` (raven-node built
   with its `tor` feature), so friends on other networks are reached through Tor. The package has not
   been built on Windows since.
@@ -64,7 +77,7 @@ scripts only; CI's Windows job is its first build.
 | `Directory.Build.props` | Shared settings (nullable on, C# 12, English-only satellites) |
 | `Directory.Packages.props` | **All package versions, pinned**: Microsoft.WindowsAppSDK 2.5.1, Microsoft.Windows.SDK.BuildTools 10.0.28000.2705; tests: Microsoft.NET.Test.Sdk 17.14.1, MSTest.TestAdapter / MSTest.TestFramework 3.11.1. Nothing else. |
 | `src/Raven.Windows.Core/` | UI-free core (plain `net8.0`, so its tests run on any OS): `IRavenEngine` + typed wrappers (`RavenApi`), `BackgroundEngine` (keeps engine calls off the UI thread), the JSON envelope, models, `RavenClientEngine` (Raven's engine, `raven_client.dll`, through P/Invoke), `EngineChoice` (engine or demo), `MockRaven` + `SecurityWords` (debug only), string table (`Loc`), sanitiser, relative times, presenters (avatar rule, status line, tick text, ticker), the tray menu and its breathing (`TrayMenu`, `TrayBreath`), check-words session (words or old code), typed-word tokenizer and the old code in groups of four, motion tokens, `AppIdentity` (the app id), the open source licences the package carries (`Licences/`: `LicenceFolder`, the list, the runtimes' `.nuspec`), photos and profile pictures without WinUI (`Media/`: the strict JPEG check, the header count of a photo to send, the rules, `MediaKeeper`, `PhotoSender`; their view models in `ViewModels/`; their texts in `Text/strings.windows.json`) |
-| `src/Raven.Windows/` | The WinUI 3 app (`Raven.exe`): `Program.cs` (single instance, AppUserModelID), `App`, `MainWindow`, `Views/` (Welcome, Setup, Shell, Chat, Network, Check network, Security, Settings with About's open source licences in `SettingsPage.Licences.cs`, Locked, Error), `Dialogs/` (Add a friend, Check words, Message details, Erase, Quit, Consent, Restart the background program, a friend's Routes, New group, Members, Security words, a piece's licence texts), `Controls/` (friend and group rows, avatar, path chip, tick and group ring, Calm switch, segmented control, lock glyph, steps bar, word grid), `Views/GroupChatView.cs`, `Helpers/` (motion, tray icon, Win32 window helpers, `{h:Str}` markup extension), `Services/RavenSession` (event pump, cached settings, node, privacy and Lock v2 state), `Themes/` |
+| `src/Raven.Windows/` | The WinUI 3 app (`Raven.exe`): `Program.cs` (single instance, AppUserModelID), `App`, `MainWindow`, `Views/` (Welcome, Setup, Shell, Chat with sending a photo in `ChatView.SendPhoto.cs`, a photo's own window `PhotoWindow.cs`, Network, Check network, Security, Settings with About's open source licences in `SettingsPage.Licences.cs`, Locked, Error), `Dialogs/` (Add a friend, Check words, Message details, Erase, Quit, Consent, Restart the background program, a friend's Routes, New group, Members, Security words, a piece's licence texts, the photo send sheet, Move and zoom), `Controls/` (friend and group rows, avatar, path chip, tick and group ring, Calm switch, segmented control, lock glyph, steps bar, word grid, photo bubble, the Your picture card), `Views/GroupChatView.cs`, `Helpers/` (motion, tray icon, Win32 window helpers, `{h:Str}` markup extension, `Pixels`: decoding, encoding and the upright photo), `Services/RavenSession` (event pump, cached settings, node, privacy and Lock v2 state, the image keeper, Your picture), `Services/AvatarPictures` (the pictures in the avatars), `Themes/` |
 | `src/Raven.Windows.Core/ViewModels/` | UI-free view models of the Network screens (`NetworkViewModel`, `NetworkCheckViewModel`, `ContactRoutesViewModel`, `SecurityViewModel`, `LockViewModel`); the pages render their state, the tests drive them on MockRaven |
 | `src/Raven.Windows/Themes/` | `Light.xaml`, `Dark.xaml` (colours from `tokens.json`), `Raven.xaml` (theme dictionaries incl. high contrast, spacing, radii, layout, Segoe UI Variable / Cascadia Mono type, named styles) |
 | `src/Raven.Windows/Assets/` | From `core/desktop/design/assets/`: `RavenMark.png` (= raven-mark-1024), `RavenLogo.png` (= raven-logo-192); generated from them: `Raven.ico` (app/window), `RavenTray.ico` (tray), MSIX tiles; `RavenTrayDim1.ico` / `RavenTrayDim2.ico` (the tray's breathing frames, 80% and 60%, made by `tools/make-tray-frames.py`) |
@@ -486,6 +499,25 @@ would feel foreign. What changed from the earlier look, and how:
 
 ## Unverified (could not be checked on the Mac this was written on)
 
+- **Round W2 (the photo and picture screens, 2026-11-30) was never compiled or run.** No .NET
+  SDK on the Mac it was written on: no build, no test run, no screenshots. Checked by reading the
+  diff as a compiler would (names, types, nullability, usings, styles), by Python scripts (brackets,
+  the mock only inside `#if DEBUG`, the JPEG check's guards with each one removed, the viewer's
+  sizes at 1366 by 768 with large text, each EXIF orientation, Move and zoom's numbers, the texts
+  against the Linux app's) and by `xmllint`. CI's Windows job is the first build and the first run
+  of the new tests. To see on Windows: the viewer and the send sheet at 1366 by 768 with text at
+  225 percent; a lock while the viewer, the save dialog, the send sheet or Move and zoom is open
+  (nothing is written or sent, all of it closes); a 20,000 by 20,000 PNG refused before decoding;
+  a dropped web link doing nothing; whether a drop on the composer reaches the chat; that a browser
+  image pasted brings its bitmap; whether WIC's JPEGs pass the strict check as they are (a plain
+  JFIF header is added when missing); Narrator on the bubbles, the viewer, the card and Move and
+  zoom; reduced motion; right to left captions; high contrast. WinUI APIs used for the first time:
+  `FileSavePicker` and `FileOpenPicker` with `InitializeWithWindow`, `BitmapEncoder` with
+  `ImageQuality` and its `BitmapTransform`, `BitmapDecoder.GetSoftwareBitmapAsync` with
+  `ColorManageToSRgb`, `WriteableBitmap`, a second `Window` owned by the main one
+  (`GWLP_HWNDPARENT`), `DragOperationDeferral`, `Clipboard.GetContent` in a `TextBox.Paste`
+  handler, `EllipseGeometry` radii animated (dependent), `Slider.ThumbToolTipValueConverter`,
+  pointer capture and the wheel in a `ContentDialog`.
 - **Round W1 (photos and pictures in the shared code, 2026-11-30) was never compiled or run.**
   Checked by reading and by Python scripts: the strict JPEG walk, the header count, the layout and
   Move and zoom numbers and the picture checks emulated line for line with the Linux app's test
@@ -578,10 +610,16 @@ would feel foreign. What changed from the earlier look, and how:
 
 ## Open issues
 
-- Photos and profile pictures have no screens yet: photo bubbles and the viewer with Save, sending
-  (+, drop, paste), friends' pictures in the avatars, and Settings > Your picture with Move and
-  zoom. The shared code and its view models are there (`Media/`, `ViewModels/`), and the mock's
-  demo photos and pictures wait behind its `mediaDemo` switch until the screens show them.
+- The image keeper (review W1, L2): `RavenSession.Media` holds every decoded photo and picture;
+  `MainWindow.ShowLocked`, which every lock goes through, drops them (`Media.Lock`), closes the
+  photo windows and every dialog, and Your picture forgets what it knew (`Media.Dropped`); the
+  unlock (`ShowShellAsync`) lets the screens decode again (`Media.Unlock`). A new screen that
+  shows an image keeps it there, or it outlives a lock. Not counted by the keeper: the one photo of
+  the viewer (at most 2,048 px a side), the send sheet's photo and Move and zoom's photo (at most
+  2,048 px), each shown one at a time and let go when its window closes.
+- An avatar whose picture the memory let go of shows the preview or the letter until it is shown
+  anew (it is not read again at once, so a full memory does not read pictures over and over).
+  Groups keep letters.
 - The photo and picture texts live in `Text/strings.windows.json` (the Linux app's words) until the
   shared table has them.
 
