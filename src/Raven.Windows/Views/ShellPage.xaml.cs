@@ -5,7 +5,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Raven.Windows.Controls;
 using Raven.Windows.Core.Engine;
 using Raven.Windows.Core.Presentation;
@@ -13,6 +15,8 @@ using Raven.Windows.Core.Text;
 using Raven.Windows.Dialogs;
 using Raven.Windows.Helpers;
 using Raven.Windows.Services;
+using VirtualKey = Windows.System.VirtualKey;
+using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
 
 namespace Raven.Windows.Views;
 
@@ -56,6 +60,7 @@ public sealed partial class ShellPage : UserControl
         _session.Avatars.ShowMine(_youAvatar); // your picture, once you set one
         FriendsHeaderText.Text = Loc.Get("home.friends").ToUpperInvariant();
         GroupsHeaderText.Text = Loc.Get("home.groups").ToUpperInvariant();
+        AddShortCuts();
 
         _clock = DispatcherQueue.CreateTimer();
         _clock.Interval = TimeSpan.FromSeconds(1);
@@ -626,6 +631,51 @@ public sealed partial class ShellPage : UserControl
         else if (args.InvokedItemContainer == NewGroupItem) _ = OpenNewGroupAsync();
         // Network is still selected while Check network shows: invoking it goes back.
         else if (args.InvokedItemContainer == NetworkItem && Body.Content is NetworkCheckPage) ShowNetwork();
+    }
+
+    /// <summary>
+    /// The short cuts (<see cref="ShortCuts"/>) work wherever the focus is in the main window; each is
+    /// shown as the tooltip of what it opens. They go with this page when Raven locks.
+    /// </summary>
+    private void AddShortCuts()
+    {
+        // Set on the page itself, WinUI would show their keys as a tooltip over the whole window.
+        KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        foreach (ShortCut shortCut in ShortCuts.All)
+        {
+            var keys = new KeyboardAccelerator { Key = (VirtualKey)shortCut.Key, Modifiers = VirtualKeyModifiers.Control };
+            keys.Invoked += (_, e) =>
+            {
+                e.Handled = true;
+                if (!Ui.DialogOpen) Act(shortCut.Action);
+            };
+            KeyboardAccelerators.Add(keys);
+
+            FrameworkElement shownOn = shortCut.Action switch
+            {
+                ShortCutAction.AddFriend => AddFriendItem,
+                ShortCutAction.Search => SearchBox,
+                _ => SettingsItem,
+            };
+            ToolTipService.SetToolTip(shownOn, shortCut.Text);
+            AutomationProperties.SetAcceleratorKey(shownOn, shortCut.Text);
+        }
+    }
+
+    private void Act(ShortCutAction action)
+    {
+        switch (action)
+        {
+            case ShortCutAction.AddFriend:
+                _ = OpenAddFriendAsync();
+                break;
+            case ShortCutAction.Search:
+                SearchBox.Focus(FocusState.Keyboard);
+                break;
+            case ShortCutAction.Settings:
+                Nav.SelectedItem = SettingsItem;
+                break;
+        }
     }
 
     /// <summary>A narrow window keeps the chat room: the sidebar takes tokens' sidebarMinWidth below 760.</summary>
