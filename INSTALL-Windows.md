@@ -1,6 +1,6 @@
 # Install Raven on Windows
 
-Raven for Windows comes as a zip file, `Raven-windows-x64-0.1.0.zip`. You need Windows 11, or
+Raven for Windows comes as a zip file, `Raven-windows-x64-0.1.1.zip`. You need Windows 11, or
 Windows 10 version 1809 or later, on a 64-bit (x64) PC. You do not need administrator rights.
 
 Raven is not signed, so Windows warns you the first time. The steps below get past that once.
@@ -8,12 +8,12 @@ Please read "An honest note" at the end before you install.
 
 ## 1. Check the download (recommended)
 
-Next to the zip there is `Raven-windows-x64-0.1.0.zip.sha256`. Put both files in the same folder
+Next to the zip there is `Raven-windows-x64-0.1.1.zip.sha256`. Put both files in the same folder
 (for example Downloads). Open PowerShell (Start, type PowerShell, Enter), go to that folder with
 `cd Downloads`, and run:
 
 ```powershell
-(Get-FileHash .\Raven-windows-x64-0.1.0.zip -Algorithm SHA256).Hash -eq ((Get-Content .\Raven-windows-x64-0.1.0.zip.sha256) -split ' ')[0]
+(Get-FileHash .\Raven-windows-x64-0.1.1.zip -Algorithm SHA256).Hash -eq ((Get-Content .\Raven-windows-x64-0.1.1.zip.sha256) -split ' ')[0]
 ```
 
 It must print `True`. If it prints `False`, do not use the file. (If your files have another version

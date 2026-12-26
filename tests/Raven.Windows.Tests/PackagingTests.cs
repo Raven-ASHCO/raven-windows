@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -39,6 +40,30 @@ public sealed class PackagingTests
         }
         Assert.AreEqual("PreserveNewest", (string?)helper.Attribute("CopyToOutputDirectory"));
         Assert.AreEqual("PreserveNewest", (string?)helper.Attribute("CopyToPublishDirectory"));
+    }
+
+    /// <summary>
+    /// The app has one version, that of the engine it ships (raven-core's workspace): the package's
+    /// name, the MSIX description and the install guide say the same.
+    /// </summary>
+    [TestMethod]
+    public void TheVersionIsTheSameEverywhere_AndTheEngines()
+    {
+        string root = RepoPaths.RequireWindowsRoot();
+        string version = XDocument.Load(Path.Combine(root, "Directory.Build.props")).Descendants("Version").Single().Value;
+
+        XDocument manifest = XDocument.Load(Path.Combine(root, "src", "Raven.Windows", "Package.appxmanifest"));
+        XElement identity = manifest.Root!.Elements().Single(e => e.Name.LocalName == "Identity");
+        Assert.AreEqual(version + ".0", (string?)identity.Attribute("Version"));
+
+        string guide = File.ReadAllText(Path.Combine(root, "INSTALL-Windows.md"));
+        string[] named = Regex.Matches(guide, @"Raven-windows-x64-(\d+\.\d+\.\d+)\.zip").Select(m => m.Groups[1].Value).Distinct().ToArray();
+        CollectionAssert.AreEqual(new[] { version }, named, "the zip the install guide names");
+
+        string workspace = File.ReadAllText(Path.Combine(root, "core", "node", "Cargo.toml"));
+        Match engine = Regex.Match(workspace, @"\[workspace\.package\][^\[]*?^version\s*=\s*""([^""]+)""", RegexOptions.Multiline);
+        Assert.IsTrue(engine.Success, "core/node/Cargo.toml names the engine's version");
+        Assert.AreEqual(engine.Groups[1].Value, version);
     }
 
     [TestMethod]

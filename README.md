@@ -16,11 +16,11 @@ cd raven-windows
 git submodule update --init
 ```
 
-> **Status: in development, version 0.1.0, not independently reviewed, not released yet.**
+> **Status: in development, version 0.1.1, not independently reviewed, not released yet.**
 > `tools/make-release.ps1` (on Windows, or the "Windows package" workflow on GitHub's Windows
 > runner) makes `Raven-windows-x64-<version>.zip`: self-contained, installed per user by a script,
-> **not signed** (see "Install from the zip"). The `core` submodule is the core's release candidate
-> (555be27, raven-core 0.1.1), whose
+> **not signed** (see "Install from the zip"). The `core` submodule is raven-core 0.1.1 from its
+> branch release/3.1 (146d153), whose
 > release engine has the field-tested ways to reach friends switched on (see `core/README.md`):
 > friends on the same network are reached directly, and friends on other networks through Tor by
 > default (the first Tor start can take a minute or two), or directly once one of you turns on
@@ -32,13 +32,12 @@ git submodule update --init
 > 11, with the core before 0.1.0, and installed and removed there, but the app has not been tried by
 > hand yet (see "Unverified" below).
 
-**Release candidate, round W1 (2026-11-30).** This round was written on a Mac and **was not
-compiled or run**: no build, no test run, no screenshots. It was checked by reading and by Python
-scripts only; CI's Windows job is its first build.
+**Compiled and tested since 2026-12-26.** GitHub's Windows job builds the app, Debug and Release,
+without a warning and passes every test. The windows themselves have **not been seen or tried by
+hand** (see "Unverified").
 
-**Release candidate, round W2 (2026-11-30): the photo and picture screens.** Also written on a Mac
-and **not compiled or run** (see "Unverified"). It fixes the findings of an independent review of
-round W1 and adds the screens below.
+**Release candidate, rounds W1 and W2 (2026-11-30): photos and pictures.** Written on a Mac. Round
+W2 fixes the findings of an independent review of round W1 and adds the screens below.
 
 - **Photos in chats:** on in the published version (voice notes and files stay off). The shared
   library has them: the models and API calls, the mock, the strict check every friend's photo
@@ -501,21 +500,14 @@ would feel foreign. What changed from the earlier look, and how:
 
 ## Unverified (could not be checked on the Mac this was written on)
 
-- **Round W3 (the small findings of the review of round W2, 2026-11-30) was never compiled or
-  run either.** Checked by reading the diff as a compiler would and by Python mirrors of the
-  header reader (the format each head names) and of the upright turn. CI's Windows job is the
-  first run of its two new tests (`ImageHeaderTests`). To see on Windows: a Save stopped by a lock
+- **Round W3 (the small findings of the review of round W2, 2026-11-30) was never run by hand.**
+  It compiles and its tests pass in CI. To see on Windows: a Save stopped by a lock
   or a failed encode leaves no empty file, and a file chosen to be replaced keeps its bytes; a
   drop on the message box; a photo with EXIF orientation 5 or 7 goes upright; an AVIF photo is
   read by the HEIF decoder or refused with the existing sentence; a right to left caption in the
   send sheet; Enter in Move and zoom is Use this picture.
-- **Round W2 (the photo and picture screens, 2026-11-30) was never compiled or run.** No .NET
-  SDK on the Mac it was written on: no build, no test run, no screenshots. Checked by reading the
-  diff as a compiler would (names, types, nullability, usings, styles), by Python scripts (brackets,
-  the mock only inside `#if DEBUG`, the JPEG check's guards with each one removed, the viewer's
-  sizes at 1366 by 768 with large text, each EXIF orientation, Move and zoom's numbers, the texts
-  against the Linux app's) and by `xmllint`. CI's Windows job is the first build and the first run
-  of the new tests. To see on Windows: the viewer and the send sheet at 1366 by 768 with text at
+- **Round W2 (the photo and picture screens, 2026-11-30) was never run by hand.** It compiles and
+  its tests pass in CI; no screenshots. To see on Windows: the viewer and the send sheet at 1366 by 768 with text at
   225 percent; a lock while the viewer, the save dialog, the send sheet or Move and zoom is open
   (nothing is written or sent, all of it closes); a 20,000 by 20,000 PNG refused before decoding;
   a dropped web link doing nothing; whether a drop on the composer reaches the chat; that a browser
@@ -528,14 +520,10 @@ would feel foreign. What changed from the earlier look, and how:
   (`GWLP_HWNDPARENT`), `DragOperationDeferral`, `Clipboard.GetContent` in a `TextBox.Paste`
   handler, `EllipseGeometry` radii animated (dependent), `Slider.ThumbToolTipValueConverter`,
   pointer capture and the wheel in a `ContentDialog`.
-- **Round W1 (photos and pictures in the shared code, 2026-11-30) was never compiled or run.**
-  Checked by reading and by Python scripts: the strict JPEG walk, the header count, the layout and
-  Move and zoom numbers and the picture checks emulated line for line with the Linux app's test
-  cases; the photo and picture texts equal the Linux app's; the core's `check_strings.py`;
-  brackets balance. New tests that CI runs first: `JpegCheckTests`, `ImageHeaderTests`,
-  `PhotoRulesTests`, `PictureRulesTests`, `MediaViewModelTests`, `MockMediaTests`,
-  `WindowsTextTests`. The two WinUI changes of this round (the Locked screen when the poll says
-  locked, a photo row's words) were never run.
+- **Round W1 (photos and pictures in the shared code, 2026-11-30)** compiles and its tests pass in
+  CI (`JpegCheckTests`, `ImageHeaderTests`, `PhotoRulesTests`, `PictureRulesTests`,
+  `MediaViewModelTests`, `MockMediaTests`, `WindowsTextTests`). Its two WinUI changes (the Locked
+  screen when the poll says locked, a photo row's words) were never run.
 
 - **The Calm restyle (2026-10-28) was never run.** Written on a Mac without .NET; since then it
   was compiled on Windows (CI, and the Release build of the package), but no screenshots. It was checked by reading, by an independent read-only review
@@ -561,13 +549,9 @@ would feel foreign. What changed from the earlier look, and how:
 - Groups were never run against the real engine (the lab switches `RAVEN_LAB_TEST_A=1
   RAVEN_LAB_HORIZON=1 RAVEN_LAB_GROUPS=1` on a debug engine); only the mock and the contract.
 
-- **The Network screens were never compiled or run.** This round was written on a Mac without the
-  .NET SDK or Windows: no build, no test run, no screenshots. They were checked by reading, by
-  `xmllint` on every XAML and project file, and by Python scripts (every string key used in C#
-  and XAML exists, every `Loc.Format` passes exactly its text's placeholders, brackets balance,
-  XAML handlers and names exist in the code-behind). CI's Windows job is the first build and the
-  first run of `NetworkViewModelTests`, `NetworkScreensTests`, `NetworkPresenterTests` and the new
-  engine test. WinUI APIs used for the first time here: `DropDownButton` with a code-built
+- **The Network screens were never run by hand.** They compile, and `NetworkViewModelTests`,
+  `NetworkScreensTests`, `NetworkPresenterTests` and the engine test of these screens pass in CI;
+  no screenshots. WinUI APIs used for the first time here: `DropDownButton` with a code-built
   `MenuFlyout`, `InfoBar.Closed`, `InfoBar.ActionButton` set in code, `PasswordBox`, `CheckBox`
   lists in a `ContentDialog`.
 

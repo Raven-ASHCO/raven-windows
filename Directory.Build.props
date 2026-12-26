@@ -11,6 +11,6 @@
     <NeutralLanguage>en-US</NeutralLanguage>
     <!-- English only: do not copy localized satellite assemblies of dependencies. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
   </PropertyGroup>
 </Project>

@@ -200,7 +200,7 @@ public sealed partial class MockRaven : IRavenEngine
         switch (op)
         {
             case RavenOps.AppInfo:
-                return Obj(("version", "0.1.0-mock"), ("build", "dev"), ("platform", "windows"));
+                return Obj(("version", "0.1.1-mock"), ("build", "dev"), ("platform", "windows"));
 
             case RavenOps.ProfileState:
                 // While Lock v2 holds the profile: locked, with lock_v2 (API.md, profile.state).

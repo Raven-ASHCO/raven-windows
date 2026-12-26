@@ -10,7 +10,7 @@
   IgnorableNamespaces="uap rescap">
 
   <!-- Name: Raven's app id (desktop/README.md, "App identity"; Raven.Windows.Core/AppIdentity.cs). -->
-  <Identity Name="io.github.raven-ashco.Raven" Publisher="CN=Raven" Version="0.1.0.0" />
+  <Identity Name="io.github.raven-ashco.Raven" Publisher="CN=Raven" Version="0.1.1.0" />
 
   <Properties>
     <DisplayName>Raven</DisplayName>
