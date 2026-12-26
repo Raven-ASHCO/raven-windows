@@ -428,6 +428,19 @@ public sealed partial class SettingsPage : UserControl
         Item(group, Loc.Get("settings.receive"), Loc.Get("setup.receive.body") + " " + Loc.Get("setup.receive.windows"),
             Switch(s.Receive, Loc.Get("settings.receive"), SaveReceiveAsync));
 
+        // The notice comes from the notification area icon: without one there is nothing to switch.
+        if (App.Current is { HasTray: true } app)
+        {
+            Item(group, Loc.Get("settings.notices"), Loc.Get("settings.notices.body"),
+                Switch(app.Prefs.Notices, Loc.Get("settings.notices"), on =>
+                {
+                    app.Prefs.Notices = on;
+                    app.SavePrefs();
+                    if (!on) app.NoticesSeen();
+                    return Task.CompletedTask;
+                }));
+        }
+
         Label(page, Loc.Get("settings.whenQuit"));
         StackPanel quit = Group(page);
         var options = new RadioButtons();

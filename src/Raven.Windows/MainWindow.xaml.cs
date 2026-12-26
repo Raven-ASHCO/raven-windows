@@ -177,6 +177,9 @@ public sealed partial class MainWindow : Window
         if (wasHidden) OnVisibilityChanged(true); // back to polling every 500 ms (also if VisibilityChanged does not fire)
     }
 
+    /// <summary>Raven's window, or a photo's window over it, is the one in front.</summary>
+    public bool IsInFront => AppWindow.IsVisible && NativeWindow.IsInFront(_hwnd);
+
     /// <summary>True while the main screen (friends and chat) is shown: not Welcome, Setup, Locked or an error.</summary>
     public bool IsShellShown => _shell is not null;
 

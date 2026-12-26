@@ -14,7 +14,8 @@ namespace Raven.Windows.Helpers;
 /// Raven; right click or the menu key shows the menu. The icon is added again when
 /// Explorer restarts ("TaskbarCreated"). The icon can show one of several prepared frames
 /// (<see cref="SetFrame"/>): the app uses them for the slow "breathing" while Raven listens
-/// (<see cref="TrayBreath"/>).
+/// (<see cref="TrayBreath"/>). It also shows the notice for a new message (<see cref="ShowNotice"/>),
+/// which Windows shows as a notification of its own; Windows asks nobody for it.
 /// </summary>
 public sealed class TrayIcon : IDisposable
 {
@@ -25,6 +26,7 @@ public sealed class TrayIcon : IDisposable
     private const uint WM_LBUTTONDBLCLK = 0x0203;
     private const uint NIN_SELECT = 0x0400;
     private const uint NIN_KEYSELECT = 0x0401;
+    private const uint NIN_BALLOONUSERCLICK = 0x0405;
 
     private const uint NIM_ADD = 0x0;
     private const uint NIM_MODIFY = 0x1;
@@ -33,7 +35,9 @@ public sealed class TrayIcon : IDisposable
     private const uint NIF_MESSAGE = 0x1;
     private const uint NIF_ICON = 0x2;
     private const uint NIF_TIP = 0x4;
+    private const uint NIF_INFO = 0x10;
     private const uint NIF_SHOWTIP = 0x80;
+    private const uint NIIF_RESPECT_QUIET_TIME = 0x80;
     private const uint NOTIFYICON_VERSION_4 = 4;
 
     private const uint IMAGE_ICON = 1;
@@ -132,6 +136,21 @@ public sealed class TrayIcon : IDisposable
         _ = Shell_NotifyIcon(NIM_MODIFY, ref data);
     }
 
+    /// <summary>Shows a notice with this text (at most 255 characters); a later one takes its place. A click on it opens Raven.</summary>
+    public void ShowNotice(string text) => SetInfo(text.Length > 255 ? text[..255] : text);
+
+    /// <summary>Takes the notice away.</summary>
+    public void ClearNotice() => SetInfo(string.Empty);
+
+    private void SetInfo(string text)
+    {
+        if (_disposed || !_added) return;
+        NOTIFYICONDATA data = NewData(NIF_INFO);
+        data.szInfo = text;
+        data.dwInfoFlags = NIIF_RESPECT_QUIET_TIME;
+        _ = Shell_NotifyIcon(NIM_MODIFY, ref data);
+    }
+
     /// <summary>Shows icon frame <paramref name="index"/> (0 = the normal icon); unknown frames show frame 0.</summary>
     public void SetFrame(int index)
     {
@@ -200,6 +219,7 @@ public sealed class TrayIcon : IDisposable
                 case NIN_SELECT:
                 case NIN_KEYSELECT:
                 case WM_LBUTTONDBLCLK:
+                case NIN_BALLOONUSERCLICK:
                     CommandInvoked?.Invoke(TrayCommand.Open);
                     break;
                 case WM_CONTEXTMENU:

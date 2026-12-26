@@ -192,12 +192,16 @@ public enum ThemeChoice
 
 /// <summary>
 /// This app's own preferences, which name no one and live beside the app (not in Raven's profile):
-/// the theme and "Show technical details". Raven's engine keeps every other setting.
+/// the theme, "Show technical details" and whether a new message shows a notice. Raven's engine keeps
+/// every other setting.
 /// </summary>
 public sealed class AppPrefs
 {
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
     public bool ShowTechnical { get; set; }
+
+    /// <summary>A new message shows a notice while Raven is not in front (<see cref="NoticeGate"/>).</summary>
+    public bool Notices { get; set; } = true;
 
     /// <summary>Reads the saved JSON; anything unreadable gives the defaults.</summary>
     public static AppPrefs Parse(string? json)
@@ -217,6 +221,7 @@ public sealed class AppPrefs
                 };
             }
             if (o["show_technical"] is JsonValue d && d.TryGetValue(out bool technical)) prefs.ShowTechnical = technical;
+            if (o["notices"] is JsonValue n && n.TryGetValue(out bool notices)) prefs.Notices = notices;
         }
         catch (JsonException)
         {
@@ -234,5 +239,6 @@ public sealed class AppPrefs
             _ => "system",
         },
         ["show_technical"] = ShowTechnical,
+        ["notices"] = Notices,
     }.ToJsonString();
 }

@@ -39,6 +39,13 @@ internal static class NativeWindow
         _ = SetForegroundWindow(hwnd);
     }
 
+    /// <summary>The window the person works in is <paramref name="hwnd"/> or one it owns (a photo's window, a file dialog).</summary>
+    public static bool IsInFront(IntPtr hwnd)
+    {
+        IntPtr front = GetForegroundWindow();
+        return front != IntPtr.Zero && (front == hwnd || GetAncestor(front, GA_ROOTOWNER) == hwnd);
+    }
+
     /// <summary>
     /// Makes <paramref name="owner"/> own <paramref name="hwnd"/> (a photo's window over the main
     /// one): it stays in front of its owner, goes when the owner is minimised and has no taskbar
@@ -51,6 +58,7 @@ internal static class NativeWindow
     }
 
     private const int GWLP_HWNDPARENT = -8;
+    private const uint GA_ROOTOWNER = 3;
 
     private static IntPtr OnSubclassMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
@@ -99,6 +107,12 @@ internal static class NativeWindow
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

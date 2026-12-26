@@ -230,16 +230,18 @@ public sealed class CalmPresentationTests
     [TestMethod]
     public void AppPrefs_RoundTripAndSurviveABrokenFile()
     {
-        var prefs = new AppPrefs { Theme = ThemeChoice.Dark, ShowTechnical = true };
+        var prefs = new AppPrefs { Theme = ThemeChoice.Dark, ShowTechnical = true, Notices = false };
         AppPrefs back = AppPrefs.Parse(prefs.ToJson());
         Assert.AreEqual(ThemeChoice.Dark, back.Theme);
         Assert.IsTrue(back.ShowTechnical);
+        Assert.IsFalse(back.Notices);
         Assert.AreEqual(ThemeChoice.Light, AppPrefs.Parse("{\"theme\":\"light\"}").Theme);
         foreach (string? broken in new[] { null, "", "not json", "[1,2]", "{\"theme\":42}", "{\"theme\":\"purple\"}" })
         {
             AppPrefs p = AppPrefs.Parse(broken);
             Assert.AreEqual(ThemeChoice.System, p.Theme, broken ?? "null");
             Assert.IsFalse(p.ShowTechnical);
+            Assert.IsTrue(p.Notices, "a file from before notices has them on");
         }
     }
 }

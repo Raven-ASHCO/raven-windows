@@ -20,13 +20,15 @@ namespace Raven.Windows;
 /// Debug build started with --demo, --mock-ready or --mock-locked, see
 /// <see cref="EngineChoice"/>) and wraps it in a <see cref="BackgroundEngine"/> so no engine call runs on
 /// the UI thread, opens the window, owns the notification-area icon (its menu lists the
-/// friends; it "breathes" slowly while Raven listens) and exits cleanly.
+/// friends; it "breathes" slowly while Raven listens; it shows the notice for a new message) and
+/// exits cleanly.
 /// </summary>
 public partial class App : Application
 {
     private MainWindow? _window;
     private RavenSession? _session;
     private TrayIcon? _tray;
+    private readonly NoticeGate _notices = new();
     private DispatcherQueue? _dispatcher;
     private DispatcherQueueTimer? _breath;
     private long _breathStep;
@@ -43,7 +45,7 @@ public partial class App : Application
     /// <summary>The main window: a photo's window stands over it, and the file dialogs belong to it.</summary>
     public MainWindow? Main => _window;
 
-    /// <summary>This app's own preferences: the theme and "Show technical details" (Settings &gt; Appearance).</summary>
+    /// <summary>This app's own preferences: the theme and "Show technical details" (Settings &gt; Appearance), and notices (General).</summary>
     public AppPrefs Prefs { get; } = AppPrefsStore.Load();
 
     /// <summary>Keeps <see cref="Prefs"/> for the next start.</summary>
@@ -58,8 +60,13 @@ public partial class App : Application
         _session.NodeChanged += UpdateTray;
         _session.NodeChanged += () => _ = _session?.RefreshLockAsync(); // Lock v2 follows the background program
         _session.SettingsChanged += UpdateTray;
+        _session.EventReceived += OnEvent;
 
         _window = new MainWindow(_session);
+        _window.Activated += (_, e) =>
+        {
+            if (e.WindowActivationState != WindowActivationState.Deactivated) NoticesSeen();
+        };
         // In front, not behind other windows (E1): show, activate and bring it forward.
         _window.ShowAndActivate();
 
@@ -78,6 +85,19 @@ public partial class App : Application
         }
 
         _ = _window.StartAsync();
+    }
+
+    /// <summary>A message for you came in while Raven is not in front: the notice, which never says who wrote or what.</summary>
+    private void OnEvent(RavenEvent e)
+    {
+        if (_tray is null || _window is null || !Notices.IsForYou(e)) return;
+        if (_notices.Message(Prefs.Notices, _window.IsInFront, Environment.TickCount64)) _tray.ShowNotice(Notices.Text);
+    }
+
+    /// <summary>Raven is in front again, or notices were switched off: the notice goes.</summary>
+    public void NoticesSeen()
+    {
+        if (_notices.Seen()) _tray?.ClearNotice();
     }
 
     /// <summary>Another launch of Raven was redirected here: show the window.</summary>
