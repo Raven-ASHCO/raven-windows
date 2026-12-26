@@ -148,7 +148,7 @@ public static class AwayPresenter
     }
 }
 
-/// <summary>The seven Settings sections, in order (Calm Settings).</summary>
+/// <summary>The Settings sections, in order (Calm Settings): seven, or six in a build without Lock v2 (<see cref="Shown"/>).</summary>
 public static class SettingsSections
 {
     public readonly record struct Section(string Id, string TitleKey, string Glyph, string Tile);
@@ -173,14 +173,12 @@ public static class SettingsSections
         new Section(About, "net.about", "\uE946", "About"),
     };
 
-    public static int IndexOf(string? id)
-    {
-        for (int i = 0; i < All.Count; i++)
-        {
-            if (All[i].Id == id) return i;
-        }
-        return -1;
-    }
+    /// <summary>
+    /// The sections this build has something to show in. Lock is there only when the engine says it
+    /// has Lock v2 (lock.state): without it every row of that section would do nothing.
+    /// </summary>
+    public static IReadOnlyList<Section> Shown(LockState? lockV2) =>
+        lockV2 is { Available: true } ? All : All.Where(s => s.Id != Lock).ToArray();
 }
 
 /// <summary>The theme the person chose in Settings &gt; Appearance.</summary>

@@ -27,9 +27,9 @@ namespace Raven.Windows.Views;
 /// Calm Settings: General, Appearance, Privacy, Lock, Network, Updates and About. The selection
 /// glides behind the chosen section (curve glide); the old section leaves and the new one slides
 /// in in the direction of travel. Every change is one settings.set with only the changed field
-/// (or lock.now / network.status / privacy.*); what the engine says is not available stays shown
-/// with its honest words ("Preview, not in this release"). The theme and "Show technical details"
-/// are this app's own (kept beside the app).
+/// (or lock.now / network.status / privacy.*). Encrypt, Erase and Lock are shown only where the
+/// engine has them (<see cref="PrivacyPresenter"/>): no row, button or switch that does nothing.
+/// The theme and "Show technical details" are this app's own (kept beside the app).
 /// </summary>
 public sealed partial class SettingsPage : UserControl
 {
@@ -76,7 +76,7 @@ public sealed partial class SettingsPage : UserControl
         InitializeComponent();
         // tokens.json settingsNavWidth (an x:Double resource can't be a GridLength in XAML).
         NavColumn.Width = new GridLength((double)Ui.Resource("RavenSettingsNavWidth")!);
-        BuildSectionList();
+        ShowSections();
         _vm.Changed += () =>
         {
             if (_current is SettingsSections.Lock or SettingsSections.Updates) Render(animate: false);
@@ -117,6 +117,7 @@ public sealed partial class SettingsPage : UserControl
         }
         await _vm.LoadAsync();
         if (_vm.Lock.State is LockState state) _session.SetLock(state);
+        ShowSections();
         try
         {
             // Your picture and its counts, fresh each time Settings opens (the card follows).
@@ -134,54 +135,78 @@ public sealed partial class SettingsPage : UserControl
 
     // ------------------------------------------------------------------ the section list
 
-    private void BuildSectionList()
+    /// <summary>
+    /// The sections this build has something to show in (lock.state: without Lock v2 there is no Lock
+    /// section). Called again when the engine answered; what stays keeps its button and the focus.
+    /// </summary>
+    private void ShowSections()
     {
-        foreach (SettingsSections.Section section in SettingsSections.All)
+        IReadOnlyList<SettingsSections.Section> shown = SettingsSections.Shown(_session.LockV2);
+        for (int i = _sections.Count - 1; i >= 0; i--)
         {
-            var tile = new Border { Style = Ui.Style($"RavenSectionTile{section.Tile}Style") };
-            tile.Child = new FontIcon { Glyph = section.Glyph, Style = Ui.Style("RavenOnTileIconStyle") };
-            AutomationProperties.SetAccessibilityView(tile, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-            TextBlock label = Ui.Text(Loc.Get(section.TitleKey), "RavenCaptionTextStyle");
-            label.FontSize = 13.5;
-            label.VerticalAlignment = VerticalAlignment.Center;
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(tile);
-            row.Children.Add(label);
-            var button = new RadioButton
-            {
-                Style = Ui.Style("RavenPlainRadioStyle"),
-                GroupName = "ravenSettingsSections",
-                Content = row,
-                Height = RowHeight,
-                Padding = new Thickness(10, 0, 10, 0),
-                CornerRadius = new CornerRadius(10),
-            };
-            AutomationProperties.SetName(button, Loc.Get(section.TitleKey));
-            string id = section.Id;
-            button.Checked += (_, _) =>
-            {
-                if (!_choosing) Open(id);
-            };
-            // The section already open, clicked again (Checked does not come): from About's
-            // licences page, back to About.
-            button.Click += (_, _) =>
-            {
-                if (!_choosing && id == _current && _onLicences) Open(id);
-            };
-            button.GotFocus += (_, _) =>
-            {
-                // The arrow keys move between sections and open them.
-                if (button.FocusState == FocusState.Keyboard && button.IsChecked != true) button.IsChecked = true;
-            };
-            _sections.Add((button, label, id));
-            SectionList.Children.Add(button);
+            string id = _sections[i].Id;
+            if (shown.Any(s => s.Id == id)) continue;
+            SectionList.Children.RemoveAt(i);
+            _sections.RemoveAt(i);
         }
+        for (int i = 0; i < shown.Count; i++)
+        {
+            if (i < _sections.Count && _sections[i].Id == shown[i].Id) continue;
+            AddSection(i, shown[i]);
+        }
+        if (_current is null) return;
+        if (IndexOf(_current) < 0) Open(SettingsSections.General);
+        else PlaceGlider(animate: false);
+    }
+
+    /// <summary>Where a section stands in the list as it is shown; -1: it is not shown.</summary>
+    private int IndexOf(string? id) => _sections.FindIndex(s => s.Id == id);
+
+    private void AddSection(int index, SettingsSections.Section section)
+    {
+        var tile = new Border { Style = Ui.Style($"RavenSectionTile{section.Tile}Style") };
+        tile.Child = new FontIcon { Glyph = section.Glyph, Style = Ui.Style("RavenOnTileIconStyle") };
+        AutomationProperties.SetAccessibilityView(tile, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        TextBlock label = Ui.Text(Loc.Get(section.TitleKey), "RavenCaptionTextStyle");
+        label.FontSize = 13.5;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(tile);
+        row.Children.Add(label);
+        var button = new RadioButton
+        {
+            Style = Ui.Style("RavenPlainRadioStyle"),
+            GroupName = "ravenSettingsSections",
+            Content = row,
+            Height = RowHeight,
+            Padding = new Thickness(10, 0, 10, 0),
+            CornerRadius = new CornerRadius(10),
+        };
+        AutomationProperties.SetName(button, Loc.Get(section.TitleKey));
+        string id = section.Id;
+        button.Checked += (_, _) =>
+        {
+            if (!_choosing) Open(id);
+        };
+        // The section already open, clicked again (Checked does not come): from About's
+        // licences page, back to About.
+        button.Click += (_, _) =>
+        {
+            if (!_choosing && id == _current && _onLicences) Open(id);
+        };
+        button.GotFocus += (_, _) =>
+        {
+            // The arrow keys move between sections and open them.
+            if (button.FocusState == FocusState.Keyboard && button.IsChecked != true) button.IsChecked = true;
+        };
+        _sections.Insert(index, (button, label, id));
+        SectionList.Children.Insert(index, button);
     }
 
     /// <summary>Opens a section (Settings &gt; ... from elsewhere too, e.g. the tray's Lock).</summary>
     public void Open(string id)
     {
-        int to = SettingsSections.IndexOf(id);
+        int to = IndexOf(id);
         if (to < 0) return;
         if (id == SettingsSections.About && OnLicencesPage)
         {
@@ -192,7 +217,7 @@ public sealed partial class SettingsPage : UserControl
         }
         // A section opens on itself, not on the page it was left on.
         _onLicences = false;
-        int from = SettingsSections.IndexOf(_current);
+        int from = IndexOf(_current);
         bool first = _current is null;
         _current = id;
         _choosing = true;
@@ -228,7 +253,7 @@ public sealed partial class SettingsPage : UserControl
 
     private void PlaceGlider(bool animate)
     {
-        int index = SettingsSections.IndexOf(_current);
+        int index = IndexOf(_current);
         if (index < 0) index = 0;
         Motion.Glide(GliderShift, index * (RowHeight + RowSpacing), animate);
     }
@@ -576,10 +601,7 @@ public sealed partial class SettingsPage : UserControl
         stored.Children.Add(lines);
 
         StackPanel group = Group(page);
-        UIElement encrypt;
-        if (privacy.Encrypted) encrypt = Stat(Loc.Get("net.on"), Tone.Success);
-        else if (!privacy.Available) encrypt = Stat(Loc.Get("net.preview"), Tone.Warning);
-        else
+        if (PrivacyPresenter.OffersEncrypt(privacy))
         {
             var button = new Button { Content = Loc.Get("settings.encrypt") };
             button.Click += async (_, _) =>
@@ -596,9 +618,8 @@ public sealed partial class SettingsPage : UserControl
                 await _session.RefreshPrivacyAsync();
                 Render(animate: false); // show what the engine really has
             };
-            encrypt = button;
+            Item(group, Loc.Get("settings.encrypt"), null, button);
         }
-        Item(group, Loc.Get("settings.encrypt"), null, encrypt);
 
         var keep = new Segmented(Loc.Get("settings.keepChats"), Loc.GetArray("settings.keepChats.options"), Math.Max(0, Array.IndexOf(KeepChatsValues, s.KeepChatsDays)));
         keep.SelectionChanged += i =>
@@ -609,21 +630,22 @@ public sealed partial class SettingsPage : UserControl
         };
         Item(group, Loc.Get("settings.keepChats"), Loc.Get("settings.keepChats.body"), keep);
 
-        Item(group, Loc.Get("settings.forget"), null,
-            Switch(s.ForgetAddresses, Loc.Get("settings.forget"), on => SaveAsync(new JsonObject { ["forget_addresses"] = on })));
+        // Always on (API.md: setting it false is NOT_AVAILABLE_YET), so it is said, not switched.
+        if (s.ForgetAddresses)
+            Item(group, Loc.Get("settings.forget"), Loc.Get("settings.forget.body"), Stat(Loc.Get("net.on"), Tone.Success));
 
+        if (!PrivacyPresenter.OffersErase(privacy)) return;
         StackPanel erase = Group(page);
-        var eraseButton = new Button { Content = Ui.Text(Loc.Get("settings.erase.button"), "RavenDangerButtonTextStyle"), IsEnabled = privacy.Available };
+        var eraseButton = new Button { Content = Ui.Text(Loc.Get("settings.erase.button"), "RavenDangerButtonTextStyle") };
         AutomationProperties.SetName(eraseButton, Loc.Get("settings.erase"));
         eraseButton.Click += async (_, _) =>
         {
-            if (!_session.Privacy.Available || XamlRoot is null) return;
+            if (!PrivacyPresenter.OffersErase(_session.Privacy) || XamlRoot is null) return;
             var dialog = new EraseDialog(_session);
             await Ui.ShowDialogAsync(dialog, XamlRoot);
             if (dialog.Erased) _onErased();
         };
-        string eraseBody = Loc.Get("erase.body") + (privacy.Available ? string.Empty : " " + Loc.Get("net.preview"));
-        Item(erase, Loc.Get("settings.erase"), eraseBody, eraseButton);
+        Item(erase, Loc.Get("settings.erase"), Loc.Get("erase.body"), eraseButton);
     }
 
     // ------------------------------------------------------------------ Lock
@@ -670,10 +692,9 @@ public sealed partial class SettingsPage : UserControl
             row.Children.Add(bar);
         }
 
+        // No "Lock Raven when the computer sleeps": this app does not listen for sleep, and the engine
+        // only keeps the setting (settings.set lock_on_sleep), so the switch would change nothing.
         StackPanel group = Group(page);
-        Item(group, Loc.Get("settings.lockOnSleep"), Loc.Get("settings.lockOnSleep.body"),
-            Switch(_session.Settings.LockOnSleep, Loc.Get("settings.lockOnSleep"), on => SaveAsync(new JsonObject { ["lock_on_sleep"] = on })));
-
         string passNote = vm.State?.HasPassphrase switch
         {
             true => Loc.Get("lock.v2.passphraseNote"),

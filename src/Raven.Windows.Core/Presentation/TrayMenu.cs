@@ -22,7 +22,7 @@ public sealed record TrayMenuItem(string Text, TrayCommand? Command, bool Enable
 /// <summary>
 /// The notification-area menu, the same as the macOS menu bar menu and the Linux tray menu
 /// (DESIGN.md, "Menu bar / tray"): the status, the friends, Open Raven, Add a friend…, Lock now
-/// (greyed out until the privacy pack), Quit window (keeps receiving) and Quit and stop the
+/// (only in a build that can lock), Quit window (keeps receiving) and Quit and stop the
 /// background program. Every text comes from strings.en.json.
 /// </summary>
 public static class TrayMenu
@@ -52,10 +52,11 @@ public static class TrayMenu
     /// <param name="nodeDown">The engine says the background program does not answer.</param>
     /// <param name="ready">The main screen is shown (set up and not locked): friends and Add a friend are offered.</param>
     /// <param name="friends">Friends in the sidebar's order, with their unread counts.</param>
-    /// <param name="privacyAvailable">privacy.state "available": Lock now works.</param>
+    /// <param name="offersLock">This build can lock (<see cref="PrivacyPresenter.OffersLock"/>): without it there is no Lock now.</param>
+    /// <param name="canLock">Lock now works at this moment (<see cref="PrivacyPresenter.CanLockNow"/>), else it is greyed out.</param>
     /// <param name="nowMs">Now, for the friends' status lines.</param>
     public static IReadOnlyList<TrayMenuItem> Build(NodeStatus? node, bool nodeDown, bool ready,
-        IReadOnlyList<(Contact Contact, int Unread)> friends, bool privacyAvailable, long nowMs)
+        IReadOnlyList<(Contact Contact, int Unread)> friends, bool offersLock, bool canLock, long nowMs)
     {
         var items = new List<TrayMenuItem>
         {
@@ -78,8 +79,7 @@ public static class TrayMenu
 
         items.Add(new TrayMenuItem(Loc.Get("tray.open"), TrayCommand.Open, SeparatorBefore: true));
         items.Add(new TrayMenuItem(Loc.Get("tray.addFriend"), TrayCommand.AddFriend, Enabled: ready));
-        // "Lock now" needs the privacy pack: greyed out while privacy.state says it is not available.
-        items.Add(new TrayMenuItem(Loc.Get("tray.lock"), TrayCommand.Lock, Enabled: ready && privacyAvailable));
+        if (offersLock) items.Add(new TrayMenuItem(Loc.Get("tray.lock"), TrayCommand.Lock, Enabled: ready && canLock));
         items.Add(new TrayMenuItem(Loc.Get("tray.quitWindow"), TrayCommand.QuitWindow, SeparatorBefore: true));
         items.Add(new TrayMenuItem(Loc.Get("tray.quitAll"), TrayCommand.QuitAll));
         return items;

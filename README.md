@@ -418,18 +418,20 @@ would feel foreign. What changed from the earlier look, and how:
   (spaces and separators ignored, letter case matters), no per-character marks, Check gives match (the
   friend is verified exactly as with the words) or mismatch (`verify.check_old_code`); "Use the
   10 words instead" switches back. Mismatches of words and code share the limit of 3.
-- **Privacy settings:** "Encrypt everything stored on this computer" and "Erase Raven from this
-  computer…" follow `privacy.state`. While `available` is false (this release) both are disabled
-  with "Preview, not in this release". When available, the switch shows `encrypted` and turns
-  encryption on with `privacy.encrypt`, and Erase opens a dialog (`Dialogs/EraseDialog.cs`) whose
-  Erase button is enabled only after typing "erase", then calls `privacy.erase` and returns to
-  Welcome. "Lock now" in the tray is greyed out while `available` is false.
+- **Privacy settings:** what the engine cannot do is not shown (`PrivacyPresenter`,
+  `SettingsSections.Shown`). While `privacy.state` says `available: false` (this release) there is no
+  "Encrypt everything stored on this computer" and no "Erase Raven from this computer…"; without
+  Lock v2 (`lock.state`) there is no Lock section, and without either lock no "Lock now" in the tray.
+  Where they are available, Encrypt calls `privacy.encrypt`, and Erase opens a dialog
+  (`Dialogs/EraseDialog.cs`) whose Erase button is enabled only after typing "erase", then calls
+  `privacy.erase` and returns to Welcome. "Lock Raven when the computer sleeps" is not there: the app
+  does not listen for sleep yet. Forgetting friends' addresses is always on, so it is said, not switched.
 - **Tray:** `Helpers/TrayIcon.cs`, a small `Shell_NotifyIcon` P/Invoke helper (no package), with
   the menu from `Core/Presentation/TrayMenu.cs`, the same as on macOS and Linux: the status
   ("Raven is listening on Wi-Fi" / "Raven isn't receiving", then "♥ background program ok" or
   "Raven's background program isn't responding"), the friends in the sidebar's order ("Ali · In
   touch 5 min ago", "2 new from Rena"; choosing one opens that chat), Open Raven, Add a friend…,
-  Lock now (greyed out until the privacy pack), Quit window (keeps receiving), Quit and stop the
+  Lock now (only in a build that can lock), Quit window (keeps receiving), Quit and stop the
   background program. Closing the window hides Raven to the tray; quitting follows Settings >
   "When I quit" (keep / stop if started here / ask with the Quit dialog).
 - **Breathing tray icon:** while Raven listens (and only then), the icon swaps prepared frames
@@ -609,8 +611,8 @@ would feel foreign. What changed from the earlier look, and how:
   Windows App SDK 2.5.1 (if 2.x moved it, the build will say so).
 - The custom `{h:Str}` markup extension and `UIElement.PreviewKeyDown` are used as documented for
   WinUI 3 but were not exercised.
-- The old-code part of Check words, the Erase dialog, the privacy switch states and the greyed
-  "Lock now" were checked by reading and by a Python script (string keys used in C# and XAML exist
+- The old-code part of Check words, the Erase dialog and the rows that follow the privacy state
+  were checked by reading and by a Python script (string keys used in C# and XAML exist
   in `strings.en.json`; every API.md operation has a `RavenOps` constant, a typed wrapper and a
   MockRaven case; braces balance; XAML and manifests parse), not by a compiler.
 - `SetCurrentProcessExplicitAppUserModelID` for the unpackaged build (taskbar grouping by app id)
@@ -646,7 +648,7 @@ would feel foreign. What changed from the earlier look, and how:
   have not run; whether every WinUI control text (context menus, InfoBar close tooltip) then shows in
   English on a non-English Windows is unverified. The MSIX manifest declares `en-US` only.
 - The privacy pack's actions are not in the app yet: "Encrypt everything", "Erase" and "Lock now"
-  stay disabled (Preview) until `privacy.state` says `available`. The engine already encrypts where
+  are not shown until `privacy.state` says `available`. The engine already encrypts where
   the build does, and the Locked screen's Unlock clears a `raven lock` through it
   (`privacy.unlock`); with `--mock-locked` the mock's Unlock says it is not available yet.
 - The tray menu is built when it opens, so a friend's line does not change while the menu is open.

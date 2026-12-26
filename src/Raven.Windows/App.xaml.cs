@@ -131,7 +131,7 @@ public partial class App : Application
                 _ = _window.OpenAddFriendAsync();
                 break;
             case TrayCommand.Lock:
-                if (_session is not null && (_session.Privacy.Available || _session.CanLockV2)) _ = _window.LockAsync();
+                if (_session is { CanLock: true }) _ = _window.LockAsync();
                 break;
             case TrayCommand.QuitWindow:
                 _ = _window.RequestQuitAsync(stopBackground: false);
@@ -152,9 +152,8 @@ public partial class App : Application
         bool ready = _window?.IsShellShown == true;
         IReadOnlyList<(Contact Contact, int Unread)> friends =
             _window?.TrayFriends() ?? Array.Empty<(Contact Contact, int Unread)>();
-        // "Lock now" works with the privacy pack's lock or with Lock v2 (lock.state).
-        bool canLock = _session.Privacy.Available || _session.CanLockV2;
-        return TrayMenu.Build(_session.Node, _session.NodeDown, ready, friends, canLock, RavenSession.NowMs);
+        // "Lock now" is there with the privacy pack's lock or with Lock v2 (lock.state), else not at all.
+        return TrayMenu.Build(_session.Node, _session.NodeDown, ready, friends, _session.OffersLock, _session.CanLock, RavenSession.NowMs);
     }
 
     /// <summary>Node or settings changed: hover text, and breathing on or off.</summary>

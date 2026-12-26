@@ -6,7 +6,7 @@
     xmlns:h="using:Raven.Windows.Helpers">
 
     <!--
-        Calm Settings: seven sections (General, Appearance, Privacy, Lock, Network, Updates, About).
+        Calm Settings: General, Appearance, Privacy, Lock (only in a build that can lock), Network, Updates, About.
         The selection glides behind the chosen section; the old section leaves and the new one slides
         in in the direction of travel. The sections are built in code (SettingsPage.xaml.cs) from
         the engine's state; every change is one settings.set (or network/lock op) with only what changed.

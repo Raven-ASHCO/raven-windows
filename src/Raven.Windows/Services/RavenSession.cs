@@ -68,7 +68,7 @@ public sealed class RavenSession
 
     public NodeStatus? Node { get; private set; }
 
-    /// <summary>privacy.state as last read; Available is false until the privacy pack lands.</summary>
+    /// <summary>privacy.state as last read; Available is false until the privacy pack lands, and its rows are not shown then.</summary>
     public PrivacyState Privacy { get; private set; } = new();
 
     /// <summary>lock.state (Lock v2) as last read; null before the first answer or when it failed.</summary>
@@ -76,6 +76,12 @@ public sealed class RavenSession
 
     /// <summary>Lock now works through Lock v2: this build has it and the running background program serves it.</summary>
     public bool CanLockV2 => LockV2 is { Available: true, Supported: true, Locked: false };
+
+    /// <summary>This build can lock at all: without it the tray has no "Lock now".</summary>
+    public bool OffersLock => PrivacyPresenter.OffersLock(Privacy, LockV2);
+
+    /// <summary>"Lock now" works at this moment.</summary>
+    public bool CanLock => PrivacyPresenter.CanLockNow(Privacy, LockV2);
 
     /// <summary>When the last real status check succeeded (status_ok), engine clock.</summary>
     public long LastOkMs { get; private set; }
@@ -153,8 +159,8 @@ public sealed class RavenSession
     }
 
     /// <summary>
-    /// Reads privacy.state. A failure counts as "not available", so the privacy actions stay
-    /// disabled with the Preview label rather than offering something that cannot work.
+    /// Reads privacy.state. A failure counts as "not available", so the privacy actions are not
+    /// shown rather than offering something that cannot work.
     /// </summary>
     public async Task<PrivacyState> RefreshPrivacyAsync()
     {

@@ -165,7 +165,7 @@ public sealed class CalmPresentationTests
     }
 
     [TestMethod]
-    public void Settings_HasSevenSectionsInTheCalmOrder()
+    public void Settings_HasItsSectionsInTheCalmOrder()
     {
         CollectionAssert.AreEqual(
             new[] { "general", "appearance", "privacy", "lock", "network", "updates", "about" },
@@ -175,8 +175,56 @@ public sealed class CalmPresentationTests
             Assert.IsTrue(Loc.Has(s.TitleKey), s.TitleKey);
             Assert.AreEqual(1, s.Glyph.Length, s.Id);
         }
-        Assert.AreEqual(3, SettingsSections.IndexOf(SettingsSections.Lock));
-        Assert.AreEqual(-1, SettingsSections.IndexOf("nope"));
+    }
+
+    /// <summary>What this build cannot do has no row: no Lock section, no Encrypt, no Erase, no Lock now.</summary>
+    [TestMethod]
+    public void Settings_ShowsOnlyWhatThisBuildCanDo()
+    {
+        string[] without = { "general", "appearance", "privacy", "network", "updates", "about" };
+        CollectionAssert.AreEqual(without, SettingsSections.Shown(null).Select(s => s.Id).ToArray(), "lock.state not read yet, or it failed");
+        CollectionAssert.AreEqual(without, SettingsSections.Shown(new LockState { Available = false, Supported = true }).Select(s => s.Id).ToArray());
+        CollectionAssert.AreEqual(SettingsSections.All.ToArray(), SettingsSections.Shown(new LockState { Available = true }).ToArray());
+
+        // A release of today: privacy.state says not available, the stored files may be encrypted all the same.
+        var release = new PrivacyState { Available = false, Encrypted = true };
+        Assert.IsFalse(PrivacyPresenter.OffersEncrypt(release));
+        Assert.IsFalse(PrivacyPresenter.OffersEncrypt(new PrivacyState()));
+        Assert.IsFalse(PrivacyPresenter.OffersErase(release));
+        var held = new LockState { Available = false, Supported = false };
+        Assert.IsFalse(PrivacyPresenter.OffersLock(release, held) || PrivacyPresenter.CanLockNow(release, held));
+        Assert.IsFalse(PrivacyPresenter.OffersLock(release, null) || PrivacyPresenter.CanLockNow(release, null));
+
+        // A build that has them.
+        var pack = new PrivacyState { Available = true, Encrypted = false };
+        Assert.IsTrue(PrivacyPresenter.OffersEncrypt(pack) && PrivacyPresenter.OffersErase(pack));
+        Assert.IsTrue(PrivacyPresenter.OffersLock(pack, null) && PrivacyPresenter.CanLockNow(pack, null));
+        pack.Encrypted = true;
+        Assert.IsFalse(PrivacyPresenter.OffersEncrypt(pack), "encrypted already: nothing to press");
+        // Lock v2: there as soon as the build has it, working only while the background program serves it.
+        var v2 = new LockState { Available = true, Supported = false };
+        Assert.IsTrue(PrivacyPresenter.OffersLock(release, v2));
+        Assert.IsFalse(PrivacyPresenter.CanLockNow(release, v2));
+        v2.Supported = true;
+        Assert.IsTrue(PrivacyPresenter.CanLockNow(release, v2));
+        v2.Locked = true;
+        Assert.IsFalse(PrivacyPresenter.CanLockNow(release, v2));
+    }
+
+    /// <summary>
+    /// A switch in Settings changes what Raven does. lock_on_sleep is only kept by the engine and this
+    /// app does not listen for sleep; forget_addresses is always on (API.md): neither has a switch.
+    /// </summary>
+    [TestMethod]
+    public void NoSwitchWritesASettingThatChangesNothing()
+    {
+        string root = RepoPaths.RequireWindowsRoot();
+        string[] writers = Directory.EnumerateFiles(Path.Combine(root, "src", "Raven.Windows"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(f => File.ReadAllText(f) is string code
+                && (code.Contains("[\"lock_on_sleep\"]", StringComparison.Ordinal) || code.Contains("[\"forget_addresses\"]", StringComparison.Ordinal)))
+            .Select(f => Path.GetFileName(f)!).ToArray();
+        Assert.AreEqual(0, writers.Length, string.Join(", ", writers));
     }
 
     [TestMethod]

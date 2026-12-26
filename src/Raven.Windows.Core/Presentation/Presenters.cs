@@ -208,6 +208,23 @@ public static class PrivacyPresenter
     public static IReadOnlyList<string> StoredLines(PrivacyState privacy) => privacy.Encrypted
         ? new[] { Loc.Get("settings.stored.encrypted"), Loc.Get("settings.stored.plain") }
         : new[] { Loc.Get("settings.stored.notEncrypted") };
+
+    // Encrypt, Erase and Lock are shown only where this build of the engine has them. What it
+    // cannot do has no row: neither a greyed out button nor a switch that changes nothing.
+
+    /// <summary>"Encrypt everything stored on this computer": this build can, and it is not done yet.</summary>
+    public static bool OffersEncrypt(PrivacyState privacy) => privacy.Available && !privacy.Encrypted;
+
+    /// <summary>"Erase Raven from this computer".</summary>
+    public static bool OffersErase(PrivacyState privacy) => privacy.Available;
+
+    /// <summary>"Lock now" is in this build: the privacy pack's lock, or Lock v2.</summary>
+    public static bool OffersLock(PrivacyState privacy, LockState? lockV2) =>
+        privacy.Available || lockV2 is { Available: true };
+
+    /// <summary>"Lock now" works at this moment (Lock v2 also needs the background program to serve it).</summary>
+    public static bool CanLockNow(PrivacyState privacy, LockState? lockV2) =>
+        privacy.Available || lockV2 is { Available: true, Supported: true, Locked: false };
 }
 
 /// <summary>The sidebar's You entry: "You · Sam" (or "You") and "Fingerprint KLHQ-uLWW-5iB0".</summary>

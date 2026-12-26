@@ -27,7 +27,7 @@ public sealed class TrayMenuTests
     [TestMethod]
     public void Menu_ListsStatusFriendsAndActions_InTheSharedOrder()
     {
-        IReadOnlyList<TrayMenuItem> items = TrayMenu.Build(Listening(), nodeDown: false, ready: true, Friends(), privacyAvailable: false, Now);
+        IReadOnlyList<TrayMenuItem> items = TrayMenu.Build(Listening(), nodeDown: false, ready: true, Friends(), offersLock: false, canLock: false, Now);
         // The first line asks this computer whether it is on Wi-Fi (a CI runner is on a cable):
         // StatusLines_SayWhatRavenKnows covers both wordings.
         string listening = TrayMenu.StatusLine(Listening());
@@ -40,12 +40,11 @@ public sealed class TrayMenuTests
             "2 new from Rena",
             "Open Raven",
             "Add a friend…",
-            "Lock now",
             "Quit window (keeps receiving)",
             "Quit and stop the background program",
         }, items.Select(i => i.Text).ToArray());
 
-        // Status lines are not clickable; friends open their chat; Lock waits for the privacy pack.
+        // Status lines are not clickable; friends open their chat; a build that cannot lock has no Lock now.
         Assert.IsNull(items[0].Command);
         Assert.IsFalse(items[0].Enabled);
         Assert.IsNull(items[1].Command);
@@ -55,16 +54,15 @@ public sealed class TrayMenuTests
         Assert.IsFalse(items[3].SeparatorBefore);
         Assert.AreEqual("rvn1qrena", items[3].Address);
         Assert.IsTrue(items[4].SeparatorBefore);
-        Assert.AreEqual(TrayCommand.Lock, items[6].Command);
-        Assert.IsFalse(items[6].Enabled, "Lock now is greyed out until privacy.state says available");
-        Assert.IsTrue(items[7].SeparatorBefore);
-        Assert.AreEqual(TrayCommand.QuitAll, items[8].Command);
+        Assert.IsTrue(items[6].SeparatorBefore);
+        Assert.AreEqual(TrayCommand.QuitWindow, items[6].Command);
+        Assert.AreEqual(TrayCommand.QuitAll, items[7].Command);
     }
 
     [TestMethod]
     public void Menu_BeforeSetup_OffersOpenAndQuitOnly()
     {
-        IReadOnlyList<TrayMenuItem> items = TrayMenu.Build(null, nodeDown: false, ready: false, Friends(), privacyAvailable: true, Now);
+        IReadOnlyList<TrayMenuItem> items = TrayMenu.Build(null, nodeDown: false, ready: false, Friends(), offersLock: true, canLock: true, Now);
         Assert.AreEqual(Loc.Get("tray.notListening"), items[0].Text);
         Assert.AreEqual(Loc.Get("home.heartbeat.down"), items[1].Text);
         Assert.IsFalse(items.Any(i => i.Command == TrayCommand.OpenFriend), "no friends before the main screen");
@@ -74,10 +72,18 @@ public sealed class TrayMenuTests
     }
 
     [TestMethod]
-    public void Menu_LockWorksOnceThePrivacyPackIsThere()
+    public void Menu_HasLockNowOnlyInABuildThatCanLock()
     {
-        IReadOnlyList<TrayMenuItem> items = TrayMenu.Build(Listening(), nodeDown: false, ready: true, Friends(), privacyAvailable: true, Now);
-        Assert.IsTrue(items.Single(i => i.Command == TrayCommand.Lock).Enabled);
+        IReadOnlyList<TrayMenuItem> items = TrayMenu.Build(Listening(), nodeDown: false, ready: true, Friends(), offersLock: true, canLock: true, Now);
+        TrayMenuItem lockNow = items.Single(i => i.Command == TrayCommand.Lock);
+        Assert.IsTrue(lockNow.Enabled);
+        Assert.AreEqual("Lock now", lockNow.Text);
+        Assert.AreEqual("Add a friend…", items[items.ToList().IndexOf(lockNow) - 1].Text);
+        // In such a build it is greyed out while the background program cannot serve it.
+        items = TrayMenu.Build(Listening(), nodeDown: false, ready: true, Friends(), offersLock: true, canLock: false, Now);
+        Assert.IsFalse(items.Single(i => i.Command == TrayCommand.Lock).Enabled);
+        items = TrayMenu.Build(Listening(), nodeDown: false, ready: true, Friends(), offersLock: false, canLock: false, Now);
+        Assert.IsFalse(items.Any(i => i.Command == TrayCommand.Lock || i.Text == "Lock now"));
     }
 
     [TestMethod]
@@ -88,7 +94,7 @@ public sealed class TrayMenuTests
         Assert.AreEqual("Raven isn't receiving", TrayMenu.StatusLine(Listening("127.0.0.1:7420")), "this computer only");
         Assert.AreEqual("Raven isn't receiving", TrayMenu.StatusLine(Listening(null)));
         Assert.AreEqual("Raven isn't receiving", TrayMenu.StatusLine(null));
-        IReadOnlyList<TrayMenuItem> down = TrayMenu.Build(Listening(), nodeDown: true, ready: true, Friends(), false, Now);
+        IReadOnlyList<TrayMenuItem> down = TrayMenu.Build(Listening(), nodeDown: true, ready: true, Friends(), offersLock: false, canLock: false, Now);
         Assert.AreEqual(Loc.Get("home.heartbeat.down"), down[1].Text);
     }
 

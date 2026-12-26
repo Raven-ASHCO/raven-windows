@@ -136,8 +136,6 @@ try {
     }
     Write-Host 'To erase your Raven identity, friends and messages from this computer (this cannot be undone;'
     Write-Host 'friends then cannot reach you here until you set Raven up again), use one of these:'
-    Write-Host ' - before uninstalling: Raven > Settings > Privacy > Erase Raven from this computer, when your'
-    Write-Host '   version offers it (otherwise it shows "Preview");'
     Write-Host ' - Raven''s command-line tool, if you use it: raven erase'
     if ($kept.Count -eq 1) {
         Write-Host ' - or delete the folder above yourself, with Raven not running.'

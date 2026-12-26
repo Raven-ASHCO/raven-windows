@@ -146,10 +146,9 @@ This removes the Raven app folder and the Start menu entry. It never deletes you
 your identity, friends and messages stay in `%USERPROFILE%\.raven`, and the app's own settings
 (theme) in `%LOCALAPPDATA%\Raven`. Installing Raven again brings them back.
 
-To erase them too: in Raven, Settings > Privacy > **Erase Raven from this computer**, when your
-version offers it (otherwise it shows "Preview"); or `raven erase` with Raven's command-line tool,
-if you use it; or, after uninstalling, delete the two folders above yourself. **This cannot be
-undone:** your identity is gone and your friends must add you again. The firewall rule for
+To erase them too: `raven erase` with Raven's command-line tool, if you use it; or, after
+uninstalling, delete the two folders above yourself. (This version of the app has no button for it.)
+**This cannot be undone:** your identity is gone and your friends must add you again. The firewall rule for
 raven-node stays until you remove it in Windows Security > Firewall & network protection > Allow an
 app through firewall.
 

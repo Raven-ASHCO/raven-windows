@@ -204,7 +204,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     public async Task LockAsync()
     {
-        if (!_session.CanLockV2 && !_session.Privacy.Available) return;
+        if (!_session.CanLock) return;
         // Ask first, saying what Lock does and doesn't protect (E1).
         ShowAndActivate();
         if (DialogRoot is null || !await ConfirmLockDialog.AskAsync(_session.LockV2, DialogRoot)) return;
