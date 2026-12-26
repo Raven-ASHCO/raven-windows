@@ -781,7 +781,7 @@ public sealed partial class SettingsPage : UserControl
             friends.Children.Add(extra);
         }
 
-        // Plain words; the engine's install command only under Technical details (E1).
+        // Plain words; the engine's own sentence only under Technical details (E1).
         Grid install = Item(group, Loc.Get("updates.install"), null, null);
         if (u is not null && _vm.InstallText != Loc.Get("updates.install") && Ui.TechnicalDetails(new[] { _vm.InstallText }) is Expander details)
         {

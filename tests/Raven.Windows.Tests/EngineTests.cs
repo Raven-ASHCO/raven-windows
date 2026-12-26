@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Raven.Windows.Core.Engine;
+using Raven.Windows.Core.Text;
 
 namespace Raven.Windows.Tests;
 
@@ -239,7 +240,14 @@ public sealed class EngineTests
         Assert.IsNull(security.SecurityError, security.SecurityError?.Detail);
         Assert.IsNull(security.UpdatesError, security.UpdatesError?.Detail);
         Assert.IsNull(security.Lock.Error, security.Lock.Error?.Detail);
-        StringAssert.Contains(security.InstallText, "raven update install");
+        // The engine's sentence reaches the page whole. It says that the app installs nothing and
+        // names no command (API.md, updates.status: no text of an app sends you to a terminal).
+        Assert.AreEqual((await engine.UpdatesStatusAsync()).InstallText, security.InstallText);
+        Assert.AreNotEqual(Loc.Get("updates.install"), security.InstallText, "the engine's words, not the app's own");
+        Assert.IsFalse(security.InstallText.Contains("raven update", StringComparison.OrdinalIgnoreCase), security.InstallText);
+#if DEBUG
+        Assert.AreEqual(security.InstallText, Raven.Windows.Core.Mock.MockRaven.InstallText, "the demo says what the engine says");
+#endif
     }
 
     [TestMethod]

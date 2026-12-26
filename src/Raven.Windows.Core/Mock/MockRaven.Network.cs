@@ -832,12 +832,15 @@ public sealed partial class MockRaven
         return state;
     }
 
+    /// <summary>The engine's own sentence (updates.status): it names no command (API.md); EngineTests compares the two.</summary>
+    internal const string InstallText = "The app shows what is ready; it doesn't install updates yet.";
+
     private JsonObject UpdatesStatusNode()
     {
         bool advisory = _lab && LabSwitches.Contains("RAVEN_LAB_ADVISORY");
         var upd = Obj(("available", advisory), ("bundles", false), ("from_friends", Live("updates_from_friends")),
                       ("lab", advisory), ("install", "cli_only"),
-                      ("install_text", "Install updates with `raven update install` in a terminal. The app shows what is ready; it doesn't install yet."));
+                      ("install_text", InstallText));
         upd["lines"] = advisory
             ? new JsonArray(JsonValue.Create("No update is waiting for this computer."), JsonValue.Create("Signed notices from the Raven project are checked."))
             : new JsonArray(JsonValue.Create("Raven updates are not part of this version."));

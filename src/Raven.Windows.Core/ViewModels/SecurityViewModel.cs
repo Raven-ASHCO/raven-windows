@@ -15,7 +15,7 @@ public sealed record NoticeView(string LevelText, Tone Tone, string Headline, st
 /// <summary>
 /// The Security page: security notices (security.status, read-only: resolving stays in the
 /// terminal), Lock (<see cref="LockViewModel"/>) and updates (updates.status, read-only:
-/// installing stays in the terminal for now). Each part loads on its own, so one that is not
+/// the app installs none yet). Each part loads on its own, so one that is not
 /// in this build doesn't hide the others.
 /// </summary>
 public sealed class SecurityViewModel
@@ -52,7 +52,7 @@ public sealed class SecurityViewModel
     public IReadOnlyList<string> UpdatesLines { get; private set; } = Array.Empty<string>();
     public IReadOnlyList<string> Offer { get; private set; } = Array.Empty<string>();
 
-    /// <summary>Installing stays in the terminal (the engine's words, else the app's).</summary>
+    /// <summary>That the app installs no updates yet: the engine's words, which name no command, else the app's.</summary>
     public string InstallText { get; private set; } = string.Empty;
 
     public bool Busy { get; private set; }

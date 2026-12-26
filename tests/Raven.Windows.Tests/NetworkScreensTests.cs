@@ -197,7 +197,7 @@ public sealed class NetworkScreensTests
         Assert.IsNull(vm.SecurityLabText);
 
         Assert.AreEqual(Loc.Get("updates.notAvailable"), vm.UpdatesText);
-        StringAssert.Contains(vm.InstallText, "raven update install");
+        Assert.AreEqual(MockRaven.InstallText, vm.InstallText);
         Assert.AreEqual("cli_only", vm.Updates!.Install);
 
         Assert.AreEqual(Loc.Get("lock.notAvailable"), vm.Lock.StatusText);
