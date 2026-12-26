@@ -1,9 +1,12 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Raven.Windows.Core;
 
 namespace Raven.Windows.Tests;
 
@@ -64,6 +67,85 @@ public sealed class PackagingTests
         Match engine = Regex.Match(workspace, @"\[workspace\.package\][^\[]*?^version\s*=\s*""([^""]+)""", RegexOptions.Multiline);
         Assert.IsTrue(engine.Success, "core/node/Cargo.toml names the engine's version");
         Assert.AreEqual(engine.Groups[1].Value, version);
+    }
+
+    private const string AppsKey = @"HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\" + AppIdentity.Id;
+
+    private static string PackageScript(string name) => Path.Combine(RepoPaths.RequireWindowsRoot(), "tools", "package", name);
+
+    /// <summary>Settings &gt; Apps: what install.ps1 lists is what uninstall.ps1 takes away.</summary>
+    [TestMethod]
+    public void TheEntryInSettingsApps_IsUnderTheAppId_AndTheUninstallerRemovesIt()
+    {
+        StringAssert.Contains(File.ReadAllText(PackageScript("install.ps1")), "Set-AppsEntry '" + AppsKey + "'");
+        StringAssert.Contains(File.ReadAllText(PackageScript("uninstall.ps1")), "$apps = '" + AppsKey + "'");
+    }
+
+    /// <summary>
+    /// Both scripts parse in Windows PowerShell, and install.ps1's own Set-AppsEntry writes the entry:
+    /// here under a key of the test's, which goes again. Nothing is installed.
+    /// </summary>
+    [TestMethod]
+    public async Task WindowsPowerShell_ReadsTheScripts_AndWritesTheEntry()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Inconclusive("Windows PowerShell is only on Windows.");
+        string folder = Path.Combine(Path.GetTempPath(), "raven apps entry " + Guid.NewGuid().ToString("N"));
+        string key = @"HKCU:\Software\RavenTest-" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder, "Raven.exe"), new byte[3 * 1024]);
+            const string script = """
+                $ErrorActionPreference = 'Stop'
+                foreach ($file in $env:RAVEN_TEST_INSTALL, $env:RAVEN_TEST_UNINSTALL) {
+                    $errors = $null
+                    $ast = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errors)
+                    if ($errors) { [Console]::Out.WriteLine('line ' + $errors[0].Extent.StartLineNumber + ': ' + $errors[0].Message); exit 1 }
+                    if ($file -eq $env:RAVEN_TEST_INSTALL) { $install = $ast }
+                }
+                $isIt = { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Set-AppsEntry' }
+                Invoke-Expression ($install.Find($isIt, $true).Extent.Text)
+                try {
+                    foreach ($version in '0.0.1', '0.0.2') { Set-AppsEntry $env:RAVEN_TEST_KEY $env:RAVEN_TEST_FOLDER $version }
+                    $entry = Get-Item -LiteralPath $env:RAVEN_TEST_KEY
+                    # Past PowerShell's own output, which breaks long lines.
+                    foreach ($name in $entry.GetValueNames() | Sort-Object) {
+                        [Console]::Out.WriteLine($name + '=' + ([string]$entry.GetValue($name)).Replace($env:RAVEN_TEST_FOLDER, '<folder>'))
+                    }
+                } finally {
+                    if (Test-Path -LiteralPath $env:RAVEN_TEST_KEY) { Remove-Item -LiteralPath $env:RAVEN_TEST_KEY -Recurse -Force }
+                }
+                """;
+            string powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var start = new ProcessStartInfo(powershell) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (string argument in new[] { "-NoProfile", "-NonInteractive", "-Command", script }) start.ArgumentList.Add(argument);
+            start.Environment.Remove("PSModulePath"); // PowerShell 7's, when it runs the tests: 5.1 can't load those modules
+            start.Environment["RAVEN_TEST_INSTALL"] = PackageScript("install.ps1");
+            start.Environment["RAVEN_TEST_UNINSTALL"] = PackageScript("uninstall.ps1");
+            start.Environment["RAVEN_TEST_KEY"] = key;
+            start.Environment["RAVEN_TEST_FOLDER"] = folder;
+
+            using Process process = Process.Start(start)!;
+            Task<string> errors = process.StandardError.ReadToEndAsync();
+            string[] lines = (await process.StandardOutput.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            await process.WaitForExitAsync();
+            Assert.AreEqual(0, process.ExitCode, string.Join(" | ", lines) + " " + await errors);
+            string expected = string.Join("\n",
+                @"DisplayIcon=<folder>\Raven.exe",
+                "DisplayName=Raven",
+                "DisplayVersion=0.0.2",
+                "EstimatedSize=3",
+                "InstallLocation=<folder>",
+                "NoModify=1",
+                "NoRepair=1",
+                "Publisher=Raven",
+                "UninstallString=\"" + powershell + "\" -NoProfile -ExecutionPolicy Bypass -File \"<folder>\\uninstall.ps1\"");
+            Assert.AreEqual(expected, string.Join("\n", lines), ignoreCase: true);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [TestMethod]

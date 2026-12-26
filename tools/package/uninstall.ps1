@@ -1,11 +1,12 @@
 <#
 Remove Raven for this Windows user (what install.ps1 added). No administrator rights are needed.
 
-    Right-click uninstall.ps1 (in %LOCALAPPDATA%\Programs\Raven) > Run with PowerShell
+    Windows' Settings > Apps > Raven > Uninstall runs it, or
+    right-click uninstall.ps1 (in %LOCALAPPDATA%\Programs\Raven) > Run with PowerShell
     or:  powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Raven\uninstall.ps1"
 
-It removes the app folder %LOCALAPPDATA%\Programs\Raven, the Start menu entry and, if you turned on
-"Start Raven when I log in" in its Settings, that entry too, nothing else.
+It removes the app folder %LOCALAPPDATA%\Programs\Raven, the Start menu entry, the one in Settings >
+Apps and, if you turned on "Start Raven when I log in" in its Settings, that entry too, nothing else.
 It never deletes your Raven data: your identity, friends and messages stay in %USERPROFILE%\.raven
 (or the folder RAVEN_DATA_DIR names), and this app's settings in %LOCALAPPDATA%\Raven. At the end
 it names those of them that exist and says how to erase them if you want that too.
@@ -102,6 +103,12 @@ try {
             Remove-Item -LiteralPath $p -Recurse -Force
             $removed = $true
         }
+    }
+    # Last: while anything of the app is left, Settings > Apps can still remove it.
+    $apps = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.raven-ashco.Raven'
+    if (Test-Path -LiteralPath $apps) {
+        Remove-Item -LiteralPath $apps -Recurse -Force
+        Write-Host '  removed the entry in Settings > Apps'
     }
     if ($removed) {
         Write-Host "  removed $dest"

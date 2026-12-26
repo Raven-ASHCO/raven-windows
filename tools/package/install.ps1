@@ -9,7 +9,9 @@ What it does, and nothing else:
      (replacing an earlier Raven there).
   2. Puts uninstall.ps1 and INSTALL-Windows.md in that folder.
   3. Adds Raven to your Start menu (%APPDATA%\Microsoft\Windows\Start Menu\Programs\Raven.lnk).
-No registry entries, no service, no firewall rule, nothing for other users of this PC. It never
+  4. Lists Raven in Windows' Settings > Apps, where Uninstall runs uninstall.ps1 (one registry key of
+     this Windows user, HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.raven-ashco.Raven).
+No service, no firewall rule, nothing for other users of this PC. It never
 touches your Raven data (%USERPROFILE%\.raven) or this app's settings (%LOCALAPPDATA%\Raven).
 
 -NoPause: don't wait for Enter at the end (for use from another script).
@@ -42,6 +44,28 @@ function Get-RavenProcesses([string]$folder) {
         if ($path -and $path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $found += $p }
     }
     return $found
+}
+
+# Raven's entry in Settings > Apps: the registry key $key, for the Raven in $folder.
+function Set-AppsEntry([string]$key, [string]$folder, [string]$version) {
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $size = (Get-ChildItem -LiteralPath $folder -Recurse -File | Measure-Object -Property Length -Sum).Sum
+    $texts = @{
+        DisplayName     = 'Raven'
+        DisplayVersion  = $version
+        Publisher       = 'Raven'
+        DisplayIcon     = (Join-Path $folder 'Raven.exe')
+        InstallLocation = $folder
+        UninstallString = '"{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}"' -f $powershell, (Join-Path $folder 'uninstall.ps1')
+    }
+    $numbers = @{ EstimatedSize = [int]($size / 1KB); NoModify = 1; NoRepair = 1 }
+    if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force | Out-Null }
+    foreach ($name in $texts.Keys) {
+        New-ItemProperty -LiteralPath $key -Name $name -Value $texts[$name] -PropertyType String -Force | Out-Null
+    }
+    foreach ($name in $numbers.Keys) {
+        New-ItemProperty -LiteralPath $key -Name $name -Value $numbers[$name] -PropertyType DWord -Force | Out-Null
+    }
 }
 
 try {
@@ -130,6 +154,15 @@ try {
         $menu = "Start menu: not added ($($_.Exception.Message)). Start Raven from $exe"
     }
 
+    # The entry in Settings > Apps.
+    $remove = 'To remove Raven: Settings > Apps, choose Raven, then Uninstall.'
+    try {
+        Set-AppsEntry 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.raven-ashco.Raven' $dest $version
+    } catch {
+        Write-Host "  (not listed in Settings > Apps: $($_.Exception.Message))"
+        $remove = "To remove Raven: run uninstall.ps1 in $dest"
+    }
+
     Write-Host ''
     Write-Host 'Raven is installed.' -ForegroundColor Green
     Write-Host "  App:        $dest"
@@ -140,7 +173,7 @@ try {
     Write-Host '   then Run anyway. Raven is not signed, so Windows does not know it yet.'
     Write-Host ' - If Windows Firewall asks about raven-node: tick Private networks only, then Allow access.'
     Write-Host 'INSTALL-Windows.md (also in the folder above) explains each step.'
-    Write-Host "To remove Raven: run uninstall.ps1 in $dest"
+    Write-Host $remove
     Finish 0
 } catch {
     Fail ("Raven was not installed: " + $_.Exception.Message)
