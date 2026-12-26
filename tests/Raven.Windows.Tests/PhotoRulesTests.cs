@@ -53,6 +53,8 @@ public sealed class PhotoRulesTests
         Assert.AreEqual(RowContentKind.Text, RowContent.Of("x", Photo("a_state_from_later"), true).Kind);
         Assert.AreEqual(RowContent.NoPhoto("No longer available", "cap"), RowContent.Of("cap", Photo(AttachmentStates.Gone), false));
         Assert.AreEqual(RowContent.NoPhoto("This photo could not be shown", ""), RowContent.Of("", Photo(AttachmentStates.Failed), false));
+        // One of yours in a build that opens no photo: the engine's word, as a plain bubble.
+        Assert.AreEqual(RowContent.Plain("Photo"), RowContent.Of("Photo", Photo(AttachmentStates.NeedsUpdate), true));
         // One of yours that was not sent still shows (with its status).
         Assert.AreEqual(RowContentKind.Photo, RowContent.Of("", Photo(AttachmentStates.Failed), true).Kind);
     }

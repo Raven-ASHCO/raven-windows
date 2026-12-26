@@ -118,11 +118,12 @@ public sealed partial class MockRaven
         };
         foreach ((Friend friend, Message row) in rows)
         {
-            // A build with the gate shut keeps a friend's photo as it came.
+            // A build with the gate shut keeps a friend's photo as it came and says who sent it;
+            // one of yours is only the word (the engine's list words), never a friend's sentence.
             if (_photosOff && row.Attachment is { Kind: AttachmentKinds.Photo })
             {
                 row.Attachment = new Attachment { Kind = AttachmentKinds.Photo, State = AttachmentStates.NeedsUpdate };
-                row.Text = $"{friend.Contact.Name} sent a photo. Update Raven to see it.";
+                row.Text = row.IsOutgoing ? "Photo" : $"{friend.Contact.Name} sent a photo. Update Raven to see it.";
             }
             friend.Messages.Add(row);
         }

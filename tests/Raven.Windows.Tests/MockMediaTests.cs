@@ -235,6 +235,13 @@ public sealed class MockMediaTests
         Assert.AreEqual(RavenErrorCodes.NotAvailableYet, off.Code);
         Message kept = await Row(engine, MockRaven.AliAddress, "Ali sent a photo. Update Raven to see it.");
         Assert.AreEqual(AttachmentStates.NeedsUpdate, kept.Attachment!.State);
+        Assert.IsFalse(kept.IsOutgoing);
+        // Yours is the word alone, as the engine gives it: never "Ali sent a photo".
+        Message yours = (await engine.MessagesHistoryAsync(MockRaven.AliAddress, null, 100))
+            .Single(m => m.IsOutgoing && m.Attachment is not null);
+        Assert.AreEqual("Photo", yours.Text);
+        Assert.AreEqual(AttachmentStates.NeedsUpdate, yours.Attachment!.State);
+        Assert.AreEqual(RowContent.Plain("Photo"), RowContent.Of(yours));
     }
 
     /// <summary>A lock: neither a photo nor a picture is read.</summary>
