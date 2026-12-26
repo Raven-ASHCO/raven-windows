@@ -22,6 +22,7 @@ public static class RavenOps
     public const string ContactsRename = "contacts.rename";
     public const string ContactsRemove = "contacts.remove";
     public const string ContactsSetAddress = "contacts.set_address";
+    public const string ContactsWarm = "contacts.warm";
     public const string VerifyCheckWords = "verify.check_words";
     public const string VerifyCheckOldCode = "verify.check_old_code";
     public const string VerifyWordHint = "verify.word_hint";
@@ -383,6 +384,21 @@ public sealed class Contact
     [JsonPropertyName("picture")] public ContactPicture? Picture { get; set; }
     /// <summary>Whether the friend's Raven has your newest picture choice (<see cref="MyPictureStates"/>).</summary>
     [JsonPropertyName("my_picture")] public string? MyPicture { get; set; }
+}
+
+/// <summary>Why contacts.warm is asked: a chat opened, or the person writes in it.</summary>
+public static class WarmReasons
+{
+    public const string Open = "open";
+    public const string Typing = "typing";
+}
+
+/// <summary>Result of contacts.warm; the app needs to do nothing with it.</summary>
+public sealed class WarmAnswer
+{
+    [JsonPropertyName("warming")] public bool Warming { get; set; }
+    /// <summary>Why not: off, soon, not_verified, blocked, tor_not_ready, no_tor_route, node_off...</summary>
+    [JsonPropertyName("why")] public string? Why { get; set; }
 }
 
 public sealed class Message

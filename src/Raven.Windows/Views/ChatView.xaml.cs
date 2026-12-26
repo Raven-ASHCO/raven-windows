@@ -153,6 +153,7 @@ public sealed partial class ChatView : UserControl
             ForgetPhotoSend();
         }
         UpdateContact(contact);
+        _ = _session.Warm.OpenedAsync(contact);
         _ = AskPhotoSendAsync(contact.Address); // the + button shows where a photo can go
         // Opening a chat (after another page, or after Unlock) shows the newest message (E1).
         _stickToEnd = true;
@@ -1334,6 +1335,12 @@ public sealed partial class ChatView : UserControl
     private void OnComposerFocus(object sender, RoutedEventArgs e) => ComposerPill.Style = Ui.Style("RavenComposerFocusedStyle");
 
     private void OnComposerBlur(object sender, RoutedEventArgs e) => ComposerPill.Style = Ui.Style("RavenComposerStyle");
+
+    /// <summary>The person writes: the way to the friend opens before the message goes.</summary>
+    private void OnComposerTyped(object sender, TextChangedEventArgs e)
+    {
+        if (_contact is not null) _ = _session.Warm.TypedAsync(_contact, Composer.Text, RavenSession.NowMs);
+    }
 
     private void OnComposerKeyDown(object sender, KeyRoutedEventArgs e)
     {

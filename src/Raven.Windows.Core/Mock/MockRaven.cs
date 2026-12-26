@@ -298,6 +298,15 @@ public sealed partial class MockRaven : IRavenEngine
                 return new JsonObject { ["contact"] = ToNode(f.Contact) };
             }
 
+            case RavenOps.ContactsWarm:
+            {
+                RequireReady();
+                if (ReqString(a, "why") is not (WarmReasons.Open or WarmReasons.Typing)) throw Bad("\"why\" must be open or typing");
+                Contact c = FindFriend(ReqString(a, "address")).Contact;
+                if (c.Verified && !c.Blocked) return Obj(("warming", true));
+                return Obj(("warming", false), ("why", c.Blocked ? "blocked" : "not_verified"));
+            }
+
             case RavenOps.VerifyCheckWords:
                 RequireReady();
                 return Obj(("result", CheckWords(FindFriend(ReqString(a, "address")), a["words"] as JsonArray)));

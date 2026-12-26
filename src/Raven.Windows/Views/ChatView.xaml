@@ -220,6 +220,7 @@
                         LostFocus="OnComposerBlur"
                         Paste="OnComposerPaste"
                         PreviewKeyDown="OnComposerKeyDown"
+                        TextChanged="OnComposerTyped"
                         TextWrapping="Wrap">
                         <TextBox.Resources>
                             <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />

@@ -81,6 +81,10 @@ public static class RavenApi
     public static async Task<Contact> ContactsSetAddressAsync(this IRavenEngine e, string address, string lan, CancellationToken ct = default)
         => (await e.CallAsync<ContactResult>(RavenOps.ContactsSetAddress, new JsonObject { ["address"] = address, ["lan"] = lan }, ct).ConfigureAwait(false)).Contact;
 
+    /// <summary>Readies the way over Tor to a verified friend before a message goes; <paramref name="why"/> is one of <see cref="WarmReasons"/>.</summary>
+    public static Task<WarmAnswer> ContactsWarmAsync(this IRavenEngine e, string address, string why, CancellationToken ct = default)
+        => e.CallAsync<WarmAnswer>(RavenOps.ContactsWarm, new JsonObject { ["address"] = address, ["why"] = why }, ct);
+
     // ---- verification ---------------------------------------------------------------
 
     /// <summary>

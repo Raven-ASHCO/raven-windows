@@ -93,6 +93,20 @@ public sealed class EngineTests
         Assert.AreEqual(me.Invite, card.Invite);
     }
 
+    /// <summary>contacts.warm is there under the name the app calls it by, and is only for a friend.</summary>
+    [TestMethod]
+    public async Task ContactsWarm_IsOnlyForAFriend()
+    {
+        IRavenEngine engine = EngineLab.Engine();
+        await EngineLab.SetUpProfileAsync(engine);
+        Me me = await engine.IdentityMeAsync();
+        foreach (string why in new[] { WarmReasons.Open, WarmReasons.Typing })
+        {
+            RavenException stranger = await Assert.ThrowsExactlyAsync<RavenException>(() => engine.ContactsWarmAsync(me.Address, why));
+            Assert.AreEqual(RavenErrorCodes.NotAContact, stranger.Code, why);
+        }
+    }
+
     [TestMethod]
     public async Task Settings_RoundTrip_IntoTheProfile()
     {

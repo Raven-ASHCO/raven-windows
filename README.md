@@ -447,6 +447,11 @@ would feel foreign. What changed from the earlier look, and how:
   bar's button tooltips and window (Alt+Space) menu, the notification area around the icon, the
   firewall prompt and other system dialogs, and the MSIX installer.
 
+- **The way over Tor is readied before a message goes** (`WarmUps`, API.md "Warm-ups"): when a
+  verified friend's chat opens (their Raven sees nothing of it), and when you write to them, at most
+  once in 20 seconds (their Raven then knows that you are online). Nothing is sent early, and nobody
+  waits for the answer.
+
 - **Network screens** (desktop brief "Network screens"; API.md "Network"; NETWORK_PARITY.md):
   - *Network* (sidebar footer): the listening chip and background program, then one row per way
     from `network.status` with a state chip (On / Off / Preview, not in this release / Lab only /
