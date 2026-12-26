@@ -11,6 +11,7 @@ using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
 using Raven.Windows.Dialogs;
 using Raven.Windows.Helpers;
+using ButtonBase = Microsoft.UI.Xaml.Controls.Primitives.ButtonBase;
 using Launcher = Windows.System.Launcher;
 using VirtualKey = Windows.System.VirtualKey;
 using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
@@ -42,7 +43,7 @@ public sealed partial class SettingsPage
     /// About's Show, or the licences page's back button: whichever page is shown. Going from one
     /// page to the other, the focused button goes with its page, and the focus moves to this one.
     /// </summary>
-    private Button? _licenceButton;
+    private ButtonBase? _licenceButton;
 
     /// <summary>The licences page is shown (About's own page: the engine's answers do not change it).</summary>
     private bool OnLicencesPage => _onLicences && _current == SettingsSections.About;
@@ -100,7 +101,7 @@ public sealed partial class SettingsPage
     /// <summary>The button of the page just built takes the focus once it is in the window.</summary>
     private void FocusLicenceButton()
     {
-        if (_licenceButton is not Button button) return;
+        if (_licenceButton is not ButtonBase button) return;
         void OnLoaded(object sender, RoutedEventArgs e)
         {
             button.Loaded -= OnLoaded;
