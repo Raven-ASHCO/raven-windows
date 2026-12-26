@@ -604,19 +604,10 @@ public sealed partial class SettingsPage : UserControl
         if (PrivacyPresenter.OffersEncrypt(privacy))
         {
             var button = new Button { Content = Loc.Get("settings.encrypt") };
-            button.Click += async (_, _) =>
+            button.Click += (_, _) =>
             {
                 button.IsEnabled = false;
-                try
-                {
-                    await _session.Engine.PrivacyEncryptAsync();
-                }
-                catch (Exception ex)
-                {
-                    ShowError(ex);
-                }
-                await _session.RefreshPrivacyAsync();
-                Render(animate: false); // show what the engine really has
+                _ = SafeHandler.RunAsync("privacy.encrypt", EncryptAsync, ShowError);
             };
             Item(group, Loc.Get("settings.encrypt"), null, button);
         }
@@ -638,14 +629,32 @@ public sealed partial class SettingsPage : UserControl
         StackPanel erase = Group(page);
         var eraseButton = new Button { Content = Ui.Text(Loc.Get("settings.erase.button"), "RavenDangerButtonTextStyle") };
         AutomationProperties.SetName(eraseButton, Loc.Get("settings.erase"));
-        eraseButton.Click += async (_, _) =>
-        {
-            if (!PrivacyPresenter.OffersErase(_session.Privacy) || XamlRoot is null) return;
-            var dialog = new EraseDialog(_session);
-            await Ui.ShowDialogAsync(dialog, XamlRoot);
-            if (dialog.Erased) _onErased();
-        };
+        eraseButton.Click += (_, _) => _ = SafeHandler.RunAsync("privacy.erase", EraseAsync, ShowError);
         Item(erase, Loc.Get("settings.erase"), Loc.Get("erase.body"), eraseButton);
+    }
+
+    /// <summary>Encrypts what is stored here; the page then shows what the engine really has, whatever came of it.</summary>
+    private async Task EncryptAsync()
+    {
+        try
+        {
+            await _session.Engine.PrivacyEncryptAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+        await _session.RefreshPrivacyAsync();
+        Render(animate: false);
+    }
+
+    /// <summary>Asks first (EraseDialog); once erased, the window starts over.</summary>
+    private async Task EraseAsync()
+    {
+        if (!PrivacyPresenter.OffersErase(_session.Privacy) || XamlRoot is null) return;
+        var dialog = new EraseDialog(_session);
+        await Ui.ShowDialogAsync(dialog, XamlRoot);
+        if (dialog.Erased) _onErased();
     }
 
     // ------------------------------------------------------------------ Lock

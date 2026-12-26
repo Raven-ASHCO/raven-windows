@@ -171,20 +171,9 @@ public sealed partial class ChatView
     /// <summary>
     /// A drop on the chat: a picture file on this computer or image data comes up in the send sheet.
     /// A link alone (a file with no path, a network place) is never fetched: it goes back with a
-    /// sentence. Anything else goes back, and never into the composer. An async void handler that
-    /// throws would end the app: all of it runs inside the catch.
+    /// sentence. Anything else goes back, and never into the composer.
     /// </summary>
-    private async void OnPhotoDrop(object sender, DragEventArgs e)
-    {
-        try
-        {
-            await DropAsync(e);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine("Raven: a drop: " + ex.Message);
-        }
-    }
+    private void OnPhotoDrop(object sender, DragEventArgs e) => _ = SafeHandler.RunAsync("a drop", () => DropAsync(e));
 
     /// <summary>What a drop does; until its first wait it runs at once, so the drop is handled and its deferral taken before the handler returns.</summary>
     private async Task DropAsync(DragEventArgs e)

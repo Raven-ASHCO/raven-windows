@@ -92,26 +92,7 @@ internal sealed class PhotoSendDialog : ContentDialog
             _closed = true;
             _image.Source = null; // its pixels go with it
         };
-        // An async handler that throws would end the app: all of it is inside the catch.
-        PrimaryButtonClick += async (_, args) =>
-        {
-            try
-            {
-                ContentDialogButtonClickDeferral deferral = args.GetDeferral();
-                try
-                {
-                    args.Cancel = !await SendAsync();
-                }
-                finally
-                {
-                    deferral.Complete();
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("Raven: the send sheet: " + ex.Message);
-            }
-        };
+        PrimaryButtonClick += (_, args) => Ui.OnDialogButton(args, "the send sheet", SendAsync);
     }
 
     /// <summary>The new row, once the engine took the photo; null when nothing was sent.</summary>

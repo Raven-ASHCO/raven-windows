@@ -170,7 +170,10 @@ public sealed class CheckWordsDialog : ContentDialog
 
     // ------------------------------------------------------------------ typing
 
-    private async void OnEntryChanged(object sender, TextChangedEventArgs e)
+    private void OnEntryChanged(object sender, TextChangedEventArgs e)
+        => _ = SafeHandler.RunAsync("a word typed", EntryChangedAsync, ex => Ui.ShowError(_errorBar, ex));
+
+    private async Task EntryChangedAsync()
     {
         if (_updatingEntry) return;
         int version = ++_entryVersion;

@@ -195,26 +195,11 @@ internal sealed partial class MoveAndZoomDialog : ContentDialog
             if (_busy && _session.Media.StillCurrent(_generation)) args.Cancel = true;
         };
         Closed += (_, _) => _image.Source = null; // the photo's pixels go with it (the caller disposes them)
-        // An async handler that throws would end the app: all of it is inside the catch.
-        PrimaryButtonClick += async (_, args) =>
+        PrimaryButtonClick += (_, args) => Ui.OnDialogButton(args, "Use this picture", async () =>
         {
-            try
-            {
-                ContentDialogButtonClickDeferral deferral = args.GetDeferral();
-                try
-                {
-                    await UseAsync();
-                }
-                finally
-                {
-                    deferral.Complete();
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("Raven: Use this picture: " + ex.Message);
-            }
-        };
+            await UseAsync();
+            return true; // the card says what came of it
+        });
     }
 
     private static TextBlock CaptionLine(string text)

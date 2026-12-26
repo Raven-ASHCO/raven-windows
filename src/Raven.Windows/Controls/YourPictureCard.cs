@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Raven.Windows.Core.Media;
+using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
 using Raven.Windows.Core.ViewModels;
 using Raven.Windows.Dialogs;
@@ -143,21 +144,13 @@ internal sealed class YourPictureCard
             _vm.KeepPicture();
             FocusLater(_remove);
         };
-        // An async handler that throws would end the app: all of it is inside the catch.
-        go.Click += async (_, _) =>
+        // A lock meanwhile: the Locked screen shows, and the card has nothing to say any more.
+        go.Click += (_, _) => _ = SafeHandler.RunAsync("picture.clear", async () =>
         {
-            try
-            {
-                await _vm.RemoveAsync();
-                // After a removal the keyboard goes back to Choose photo.
-                FocusLater(_choose);
-            }
-            catch (Exception ex)
-            {
-                // A lock: the Locked screen shows (the card knows nothing any more).
-                Debug.WriteLine("Raven: picture.clear: " + ex.Message);
-            }
-        };
+            await _vm.RemoveAsync();
+            // After a removal the keyboard goes back to Choose photo.
+            FocusLater(_choose);
+        });
         _question.KeyDown += (_, e) =>
         {
             if (e.Key != VirtualKey.Escape || !_vm.Asking) return;

@@ -1,4 +1,3 @@
-using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Raven.Windows.Core.Engine;
@@ -47,28 +46,13 @@ public sealed class EraseDialog : ContentDialog
     /// <summary>True when privacy.erase succeeded.</summary>
     public bool Erased { get; private set; }
 
-    private async void OnEraseClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
-    {
-        if (!EraseConfirmation.Matches(_confirm.Text))
+    /// <summary>Erases and closes; when it fails the dialog stays open and says what happened.</summary>
+    private void OnEraseClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+        => Ui.OnDialogButton(args, "privacy.erase", async () =>
         {
-            args.Cancel = true;
-            return;
-        }
-
-        ContentDialogButtonClickDeferral deferral = args.GetDeferral();
-        try
-        {
+            if (!EraseConfirmation.Matches(_confirm.Text)) return false;
             await _session.Engine.PrivacyEraseAsync();
             Erased = true;
-        }
-        catch (Exception ex)
-        {
-            args.Cancel = true; // stay open and say what happened
-            Ui.ShowError(_errorBar, ex);
-        }
-        finally
-        {
-            deferral.Complete();
-        }
-    }
+            return true;
+        }, _errorBar);
 }

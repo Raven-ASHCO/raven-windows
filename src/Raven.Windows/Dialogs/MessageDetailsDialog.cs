@@ -83,23 +83,13 @@ public sealed class MessageDetailsDialog : ContentDialog
     /// <summary>The message after Try now / Stop trying / Send again, if one was used.</summary>
     public Message? UpdatedMessage { get; private set; }
 
-    private async void RunAction(ContentDialogButtonClickEventArgs args, Func<Task<Message>> action)
-    {
-        ContentDialogButtonClickDeferral deferral = args.GetDeferral();
-        try
+    /// <summary>One of the two buttons: the dialog closes when it is done, else it stays open and says what happened.</summary>
+    private void RunAction(ContentDialogButtonClickEventArgs args, Func<Task<Message>> action)
+        => Ui.OnDialogButton(args, "a message's button", async () =>
         {
             UpdatedMessage = await action();
-        }
-        catch (Exception ex)
-        {
-            args.Cancel = true; // stay open and say what happened
-            Ui.ShowError(_errorBar, ex);
-        }
-        finally
-        {
-            deferral.Complete();
-        }
-    }
+            return true;
+        }, _errorBar);
 
     private static void AddIfAny(StackPanel panel, string text, string style)
     {

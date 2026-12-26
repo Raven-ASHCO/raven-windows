@@ -186,6 +186,30 @@ internal static class Ui
         }
     }
 
+    /// <summary>
+    /// What a dialog's button does (PrimaryButtonClick, SecondaryButtonClick). The dialog waits for
+    /// the work and closes when it says true; it stays open on false, and when it throws, with what
+    /// went wrong in the dialog's error bar. Nothing gets out of it (<see cref="SafeHandler"/>).
+    /// </summary>
+    public static void OnDialogButton(ContentDialogButtonClickEventArgs args, string what, Func<Task<bool>> work, InfoBar? errors = null)
+        => _ = SafeHandler.RunAsync(what, async () =>
+        {
+            ContentDialogButtonClickDeferral deferral = args.GetDeferral();
+            try
+            {
+                args.Cancel = true;
+                args.Cancel = !await work();
+            }
+            catch (Exception ex) when (errors is not null)
+            {
+                ShowError(errors, ex);
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        });
+
     /// <summary>True while a dialog is open (used to avoid stacking dialogs from the tray).</summary>
     public static bool DialogOpen => DialogGate.CurrentCount == 0;
 

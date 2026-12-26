@@ -865,10 +865,10 @@ public sealed partial class ShellPage : UserControl
     {
         if (_refreshQueued) return;
         _refreshQueued = true;
-        DispatcherQueue.TryEnqueue(async () =>
+        DispatcherQueue.TryEnqueue(() =>
         {
             _refreshQueued = false;
-            await RefreshContactsAsync();
+            _ = SafeHandler.RunAsync("the friends, read again", RefreshContactsAsync, ShowError);
         });
     }
 
@@ -876,10 +876,10 @@ public sealed partial class ShellPage : UserControl
     {
         if (_groupsRefreshQueued) return;
         _groupsRefreshQueued = true;
-        DispatcherQueue.TryEnqueue(async () =>
+        DispatcherQueue.TryEnqueue(() =>
         {
             _groupsRefreshQueued = false;
-            await RefreshGroupsAsync();
+            _ = SafeHandler.RunAsync("the groups, read again", RefreshGroupsAsync, ShowError);
         });
     }
 

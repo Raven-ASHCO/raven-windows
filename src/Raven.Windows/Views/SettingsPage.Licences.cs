@@ -143,17 +143,8 @@ public sealed partial class SettingsPage
         var open = new Button { Content = Loc.Get("licences.source.open") + " ↗" };
         ToolTipService.SetToolTip(open, LicenceFolder.SourceUrl);
         AutomationProperties.SetName(open, Loc.Get("licences.source.open") + ": " + Loc.Get("licences.source"));
-        open.Click += async (_, _) =>
-        {
-            try
-            {
-                await Launcher.LaunchUriAsync(new Uri(LicenceFolder.SourceUrl));
-            }
-            catch (Exception ex)
-            {
-                ShowError(ex);
-            }
-        };
+        open.Click += (_, _) => _ = SafeHandler.RunAsync("the source page",
+            async () => await Launcher.LaunchUriAsync(new Uri(LicenceFolder.SourceUrl)), ShowError);
         Item(raven, Loc.Get("licences.source"), Loc.Get("licences.source.body"), open);
 
         if (_licenceList is not LicenceList list) return;

@@ -68,18 +68,7 @@ internal sealed class GroupCreateDialog : ContentDialog
         DefaultButton = ContentDialogButton.Primary;
         IsPrimaryButtonEnabled = false;
         _name.TextChanged += (_, _) => Validate();
-        PrimaryButtonClick += async (_, args) =>
-        {
-            ContentDialogButtonClickDeferral deferral = args.GetDeferral();
-            try
-            {
-                args.Cancel = !await CreateAsync();
-            }
-            finally
-            {
-                deferral.Complete();
-            }
-        };
+        PrimaryButtonClick += (_, args) => Ui.OnDialogButton(args, "groups.create", CreateAsync, _error);
     }
 
     /// <summary>The new group, once created.</summary>
@@ -145,18 +134,7 @@ internal sealed class GroupMembersDialog : ContentDialog
         CloseButtonText = Loc.Get("common.close");
         DefaultButton = ContentDialogButton.Close;
         Loaded += (_, _) => _ = LoadAsync();
-        PrimaryButtonClick += async (_, args) =>
-        {
-            ContentDialogButtonClickDeferral deferral = args.GetDeferral();
-            try
-            {
-                args.Cancel = !await PrimaryAsync();
-            }
-            finally
-            {
-                deferral.Complete();
-            }
-        };
+        PrimaryButtonClick += (_, args) => Ui.OnDialogButton(args, "groups.add or groups.leave", PrimaryAsync, _error);
     }
 
     /// <summary>The group's members or status changed here.</summary>

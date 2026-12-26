@@ -34,18 +34,7 @@ internal sealed class RenameDialog : ContentDialog
         PrimaryButtonText = Loc.Get("contact.rename.save");
         CloseButtonText = Loc.Get("common.cancel");
         DefaultButton = ContentDialogButton.Primary;
-        PrimaryButtonClick += async (_, args) =>
-        {
-            ContentDialogButtonClickDeferral deferral = args.GetDeferral();
-            try
-            {
-                args.Cancel = !await SaveAsync();
-            }
-            finally
-            {
-                deferral.Complete();
-            }
-        };
+        PrimaryButtonClick += (_, args) => Ui.OnDialogButton(args, "contacts.rename", SaveAsync, _error);
     }
 
     /// <summary>True once saved (or nothing changed).</summary>
