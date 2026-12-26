@@ -99,7 +99,7 @@ public sealed partial class ShellPage : UserControl
         if (first is not null) Select(first.Address);
         else ShowEmptyState();
 
-        _clock.Start();
+        if (_active) _clock.Start(); // started at login, the window is still closed
     }
 
     /// <summary>Window shown or hidden: the clock and continuous animations follow.</summary>
@@ -591,7 +591,7 @@ public sealed partial class ShellPage : UserControl
     {
         bool changed = !ReferenceEquals(Body.Content, page);
         Body.Content = page;
-        if (changed) Motion.ViewIn(Body, BodyShift);
+        if (changed && _active) Motion.ViewIn(Body, BodyShift);
     }
 
     private void ClearSelection()
@@ -671,7 +671,11 @@ public sealed partial class ShellPage : UserControl
         _selectedAddress = address;
         _selectedGroup = null;
         ApplySearch();
-        _chat ??= new ChatView(_session, this);
+        if (_chat is null)
+        {
+            _chat = new ChatView(_session, this);
+            _chat.SetActive(_active);
+        }
         Show(_chat);
         UpdateLabBar();
         await _chat.ShowContactAsync(row.Contact);

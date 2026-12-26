@@ -300,6 +300,8 @@ public sealed partial class MainWindow : Window
         shell.ThemeChosen += ApplyTheme;
         _shell = shell;
         Host.Content = shell;
+        // Closed (started at login): the chat it opens is not on screen, so it does not count as read.
+        if (!AppWindow.IsVisible) shell.SetActive(false);
         await _session.RefreshNodeAsync();
         await shell.LoadAsync();
         // Locked again while it loaded (a call answered PROFILE_LOCKED): the Locked screen stays,

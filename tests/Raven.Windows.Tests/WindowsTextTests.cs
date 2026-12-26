@@ -22,7 +22,7 @@ public sealed class WindowsTextTests
     [TestMethod]
     public void TheTableLoads()
     {
-        Assert.AreEqual(61, WindowsText.Keys.Count);
+        Assert.AreEqual(64, WindowsText.Keys.Count);
         Assert.IsFalse(WindowsText.Has("_note"), "comment keys are skipped");
         Assert.AreEqual("Photo", WindowsText.Get("windows.photo"));
         Assert.AreEqual("Your picture", WindowsText.Get("windows.picture.title"));

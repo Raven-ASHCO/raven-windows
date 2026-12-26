@@ -133,7 +133,9 @@ Raven; right-click it for the menu:
 - **Quit window (keeps receiving)**: friends can still reach you.
 - **Quit and stop the background program**: Raven stops completely until you open it again.
 
-Settings > **When I quit** sets what Quit does by default.
+Settings > **When I quit** sets what Quit does by default. Settings > General >
+**Start Raven when I log in** opens Raven in the notification area each time you log in to Windows;
+it is off until you turn it on.
 
 **Remove.**
 
@@ -142,9 +144,9 @@ Settings > **When I quit** sets what Quit does by default.
    `uninstall.ps1` > **Run with PowerShell**. (Or in PowerShell:
    `powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Raven\uninstall.ps1"`.)
 
-This removes the Raven app folder and the Start menu entry. It never deletes your Raven data:
-your identity, friends and messages stay in `%USERPROFILE%\.raven`, and the app's own settings
-(theme) in `%LOCALAPPDATA%\Raven`. Installing Raven again brings them back.
+This removes the Raven app folder, the Start menu entry and the line that starts Raven when you log
+in, if you turned that on. It never deletes your Raven data: your identity, friends and messages
+stay in `%USERPROFILE%\.raven`, and the app's own settings (theme) in `%LOCALAPPDATA%\Raven`. Installing Raven again brings them back.
 
 To erase them too: `raven erase` with Raven's command-line tool, if you use it; or, after
 uninstalling, delete the two folders above yourself. (This version of the app has no button for it.)

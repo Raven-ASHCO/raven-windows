@@ -129,7 +129,8 @@ public static class Program
         }
     }
 
-    private static bool IsPackaged()
+    /// <summary>Installed as an MSIX package (Windows then keeps its own list of what starts at login).</summary>
+    internal static bool IsPackaged()
     {
         uint length = 0;
         return GetCurrentPackageFullName(ref length, IntPtr.Zero) != AppModelErrorNoPackage;

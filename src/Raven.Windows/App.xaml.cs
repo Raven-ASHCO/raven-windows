@@ -67,8 +67,10 @@ public partial class App : Application
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated) NoticesSeen();
         };
-        // In front, not behind other windows (E1): show, activate and bring it forward.
-        _window.ShowAndActivate();
+        // In front, not behind other windows (E1): show, activate and bring it forward. Started by
+        // Windows at login it stays closed, and Raven stands in the notification area.
+        bool atLogin = StartAtLogin.IsLoginStart(argv);
+        if (!atLogin) _window.ShowAndActivate();
 
         _tray = TrayIcon.TryCreate(
             TrayBreath.FrameFiles.Select(f => Path.Combine(AppContext.BaseDirectory, "Assets", f)).ToList(),
@@ -83,6 +85,8 @@ public partial class App : Application
             _breath.IsRepeating = true;
             _breath.Tick += (_, _) => Breathe();
         }
+        // No icon to open it from: the window after all.
+        else if (atLogin) _window.ShowAndActivate();
 
         _ = _window.StartAsync();
     }

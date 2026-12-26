@@ -4,7 +4,8 @@ Remove Raven for this Windows user (what install.ps1 added). No administrator ri
     Right-click uninstall.ps1 (in %LOCALAPPDATA%\Programs\Raven) > Run with PowerShell
     or:  powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Raven\uninstall.ps1"
 
-It removes the app folder %LOCALAPPDATA%\Programs\Raven and the Start menu entry, nothing else.
+It removes the app folder %LOCALAPPDATA%\Programs\Raven, the Start menu entry and, if you turned on
+"Start Raven when I log in" in its Settings, that entry too, nothing else.
 It never deletes your Raven data: your identity, friends and messages stay in %USERPROFILE%\.raven
 (or the folder RAVEN_DATA_DIR names), and this app's settings in %LOCALAPPDATA%\Raven. At the end
 it names those of them that exist and says how to erase them if you want that too.
@@ -78,6 +79,17 @@ try {
         } else {
             Write-Host "  left $shortcut as it is: it does not point to $dest"
         }
+    }
+
+    # The line that starts Raven at login (Settings > General in the app), if it starts this copy.
+    $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+    $atLogin = ''
+    try { $atLogin = [string](Get-ItemPropertyValue -LiteralPath $run -Name 'Raven') } catch { }
+    if ($atLogin.TrimStart('"').StartsWith($dest.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        Remove-ItemProperty -LiteralPath $run -Name 'Raven' -Force
+        try { Remove-ItemProperty -LiteralPath $approved -Name 'Raven' -Force } catch { }
+        Write-Host '  removed the line that starts Raven when you log in'
     }
 
     # The app folder (and leftovers of an interrupted install).

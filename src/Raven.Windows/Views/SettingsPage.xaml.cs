@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -439,6 +440,7 @@ public sealed partial class SettingsPage : UserControl
                     if (!on) app.NoticesSeen();
                     return Task.CompletedTask;
                 }));
+            StartAtLoginItem(group);
         }
 
         Label(page, Loc.Get("settings.whenQuit"));
@@ -459,6 +461,45 @@ public sealed partial class SettingsPage : UserControl
         Grid.SetRow(options, 2);
         Grid.SetColumnSpan(options, 2);
         item.Children.Add(options);
+    }
+
+    /// <summary>
+    /// Start Raven when I log in: read from Windows each time, as it can be switched off there. An
+    /// MSIX package has no such line, so no switch either.
+    /// </summary>
+    private void StartAtLoginItem(StackPanel group)
+    {
+        if (Program.IsPackaged() || Environment.ProcessPath is not string exe) return;
+        var login = new StartAtLogin(new StartupEntry(), exe);
+        StartAtLoginState state;
+        try
+        {
+            state = login.State;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Raven: start at login: " + ex.Message); // not readable here, so not offered
+            return;
+        }
+        bool held = state == StartAtLoginState.HeldByWindows;
+        string title = WindowsText.Get("windows.login");
+        Item(group, title, WindowsText.Get(held ? "windows.login.held" : "windows.login.body"),
+            Switch(state == StartAtLoginState.On, title, on =>
+            {
+                Exception? failed = null;
+                try
+                {
+                    login.Set(on);
+                    if ((login.State == StartAtLoginState.On) == on) return Task.CompletedTask;
+                }
+                catch (Exception ex)
+                {
+                    failed = ex;
+                }
+                Render(animate: false); // Windows may hold it off, or refuse: the row says what is so
+                if (failed is not null) ShowError(failed);
+                return Task.CompletedTask;
+            }, enabled: !held));
     }
 
     private async Task SaveNameAsync(string text)
