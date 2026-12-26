@@ -16,6 +16,7 @@ using Raven.Windows.Controls;
 using Raven.Windows.Core.Engine;
 using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
+using Raven.Windows.Core.ViewModels;
 using Raven.Windows.Helpers;
 using Raven.Windows.Services;
 using CoreVirtualKeyStates = Windows.UI.Core.CoreVirtualKeyStates;
@@ -62,6 +63,7 @@ public sealed class GroupChatView : UserControl
     private IReadOnlyDictionary<string, Contact> _contacts = new Dictionary<string, Contact>();
     private List<GroupMember> _members = new();
     private Group? _group;
+    private readonly HistoryPages<GroupMessage> _pages = new(m => m.Id, m => m.AtMs);
     private long? _lastAtMs;
     private int _loadVersion;
     private bool _stickToEnd = true;
@@ -143,9 +145,13 @@ public sealed class GroupChatView : UserControl
         };
         _scroller.ViewChanged += (_, e) =>
         {
-            if (e.IsIntermediate) return;
-            _stickToEnd = _scroller.VerticalOffset >= _scroller.ScrollableHeight - 24;
-            if (_stickToEnd) _newPill!.Visibility = Visibility.Collapsed;
+            if (!e.IsIntermediate)
+            {
+                _stickToEnd = _scroller.VerticalOffset >= _scroller.ScrollableHeight - 24;
+                if (_stickToEnd) _newPill!.Visibility = Visibility.Collapsed;
+            }
+            // Not while it goes to its end (a chat that opens starts at the top for a moment).
+            if (!_stickToEnd && _pages.Wants(_scroller.VerticalOffset)) _ = ShowOlderAsync();
         };
         _scroller.SizeChanged += (_, e) =>
         {
@@ -288,8 +294,11 @@ public sealed class GroupChatView : UserControl
             if (version != _loadVersion) return;
             _members = view.Members;
             UpdateGroup(view.Group);
-            IReadOnlyList<GroupMessage> history = await _session.Engine.GroupsHistoryAsync(group.Id, null, 100);
+            IReadOnlyList<GroupMessage> history = await _session.Engine.GroupsHistoryAsync(group.Id, null, HistoryPages<GroupMessage>.PageSize);
             if (version != _loadVersion) return;
+            // So much came since the chat was last shown that its rows no longer meet the newest page: it starts over.
+            if (_pages.IsOpen && history.Count >= HistoryPages<GroupMessage>.PageSize && !history.Any(m => _bubbles.ContainsKey(m.Id))) ForgetMessages();
+            if (!_pages.IsOpen) _pages.Opened(history.Count);
             foreach (GroupMessage m in history.OrderBy(m => m.AtMs)) AddOrUpdate(m, receiptsChanged: false);
         }
         catch (Exception ex)
@@ -303,6 +312,7 @@ public sealed class GroupChatView : UserControl
 
     private void ForgetMessages()
     {
+        _pages.Forget();
         _messages.Children.Clear();
         _bubbles.Clear();
         _open.Clear();
@@ -344,7 +354,7 @@ public sealed class GroupChatView : UserControl
             if (version != _loadVersion) return; // opened, cleared or closed meanwhile: that reads it itself
             _members = view.Members;
             UpdateGroup(view.Group);
-            IReadOnlyList<GroupMessage> history = await _session.Engine.GroupsHistoryAsync(id, null, 100);
+            IReadOnlyList<GroupMessage> history = await _session.Engine.GroupsHistoryAsync(id, null, HistoryPages<GroupMessage>.PageSize);
             if (version != _loadVersion) return;
             foreach (GroupMessage m in history.OrderBy(m => m.AtMs))
             {
@@ -455,14 +465,56 @@ public sealed class GroupChatView : UserControl
             existing.Update(message, friend, receipts, _open.Contains(message.Id), receiptsChanged);
             return existing;
         }
-        var bubble = new GroupBubble(message, _bubbleMaxWidth, id => ToggleDetails(id));
-        bubble.Update(message, friend, receipts, _open.Contains(message.Id), animate: false);
-        _bubbles[message.Id] = bubble;
+        GroupBubble bubble = NewBubble(message, friend, receipts);
         if (_lastAtMs is not long last || RelativeTime.DifferentDays(last, message.AtMs))
             _messages.Children.Add(DayLine(message.AtMs));
         if (_lastAtMs is not long newest || message.AtMs >= newest) _lastAtMs = message.AtMs;
         _messages.Children.Add(bubble.Root);
         return bubble;
+    }
+
+    /// <summary>The bubble of a message not shown yet; the caller puts it in its place.</summary>
+    private GroupBubble NewBubble(GroupMessage message, bool friend, IReadOnlyList<(string Name, bool Friend)> receipts)
+    {
+        var bubble = new GroupBubble(message, _bubbleMaxWidth, id => ToggleDetails(id));
+        bubble.Update(message, friend, receipts, _open.Contains(message.Id), animate: false);
+        _bubbles[message.Id] = bubble;
+        return bubble;
+    }
+
+    /// <summary>
+    /// The person scrolled up near the top: the page before goes above, and what they were reading
+    /// stays where it is on the screen.
+    /// </summary>
+    private async Task ShowOlderAsync()
+    {
+        if (_group is not Group group) return;
+        IReadOnlyList<GroupMessage> older;
+        try
+        {
+            older = await _pages.ReadAsync(() => _bubbles.Values.Select(b => b.Message),
+                (before, limit) => _session.Engine.GroupsHistoryAsync(group.Id, before, limit));
+        }
+        catch (Exception ex)
+        {
+            Ui.ShowError(_error, ex);
+            return;
+        }
+        if (older.Count == 0) return;
+        double below = _scroller.ScrollableHeight - _scroller.VerticalOffset;
+        // The first line of the chat goes when the page above ends on the same day.
+        if (_messages.Children.Count > 0 && _messages.Children[0] is FrameworkElement { Tag: long day } && !RelativeTime.DifferentDays(older[^1].AtMs, day))
+            _messages.Children.RemoveAt(0);
+        IReadOnlyList<bool> lines = _pages.DayLines(older);
+        int at = 0;
+        for (int i = 0; i < older.Count; i++)
+        {
+            GroupMessage message = older[i];
+            if (lines[i]) _messages.Children.Insert(at++, DayLine(message.AtMs));
+            _messages.Children.Insert(at++, NewBubble(message, AuthorIsFriend(message), ReceiptNames(message)).Root);
+        }
+        _scroller.UpdateLayout();
+        _scroller.ChangeView(null, _scroller.ScrollableHeight - below, null, disableAnimation: true);
     }
 
     private void ToggleDetails(string id)
@@ -482,7 +534,7 @@ public sealed class GroupChatView : UserControl
         TextBlock text = Ui.Text(RelativeTime.Day(atMs, RavenSession.NowMs), "RavenMetaTertiaryTextStyle");
         text.FontWeight = FontWeights.SemiBold;
         AutomationProperties.SetHeadingLevel(text, AutomationHeadingLevel.Level3);
-        var line = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 14, 0, 8) };
+        var line = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 14, 0, 8), Tag = atMs }; // the tag: the day it says
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Raven.Windows.Core.Engine;
 using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
+using Raven.Windows.Core.ViewModels;
 using Raven.Windows.Helpers;
 using Raven.Windows.Services;
 using RowContent = Raven.Windows.Core.Media.RowContent;
@@ -13,8 +14,8 @@ namespace Raven.Windows.Dialogs;
 
 /// <summary>
 /// Message details: status, why, what you can do (texts from the engine), with
-/// Try now / Stop trying (waiting) or Send again (time ran out, not delivered), and the
-/// technical text under Details.
+/// Try now / Stop trying (waiting), Stop sending (a photo on its way) or Send again (time ran out,
+/// not delivered), and the technical text under Details.
 /// </summary>
 public sealed class MessageDetailsDialog : ContentDialog
 {
@@ -61,26 +62,17 @@ public sealed class MessageDetailsDialog : ContentDialog
         }
         Content = panel;
 
-        switch (_message.State)
-        {
-            case MessageStates.Waiting:
-                PrimaryButtonText = Loc.Get("message.tryNow");
-                SecondaryButtonText = Loc.Get("message.stopTrying");
-                break;
-            case MessageStates.TimeRanOut:
-            case MessageStates.Failed:
-            case MessageStates.NotSentMeetFirst:
-                PrimaryButtonText = Loc.Get("message.sendAgain");
-                break;
-        }
+        MessageButtons buttons = MessageButtons.For(_message);
+        PrimaryButtonText = buttons.Again ?? string.Empty;
+        SecondaryButtonText = buttons.Stop ?? string.Empty;
         CloseButtonText = Loc.Get("common.close");
         DefaultButton = ContentDialogButton.Close;
 
         PrimaryButtonClick += (_, args) => RunAction(args, () => _session.Engine.MessagesRetryAsync(_message.Id));
-        SecondaryButtonClick += (_, args) => RunAction(args, () => _session.Engine.MessagesStopAsync(_message.Id));
+        SecondaryButtonClick += (_, args) => RunAction(args, () => StopSending.StopAsync(_session.Engine, _message));
     }
 
-    /// <summary>The message after Try now / Stop trying / Send again, if one was used.</summary>
+    /// <summary>The message after Try now / Stop trying / Stop sending / Send again, if one was used.</summary>
     public Message? UpdatedMessage { get; private set; }
 
     /// <summary>One of the two buttons: the dialog closes when it is done, else it stays open and says what happened.</summary>

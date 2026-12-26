@@ -35,6 +35,7 @@
   "windows.picture.notUsable": "Raven could not use this picture.",
   "windows.picture.zoom": "Zoom",
   "windows.picture.keys": "Arrow keys move the photo. Plus and minus zoom.",
+  "windows.photo.stop": "Stop sending",
   "windows.chat.pin": "Pin",
   "windows.chat.unpin": "Unpin",
   "windows.chat.clear": "Clear history",

@@ -49,6 +49,7 @@ public sealed partial class ChatView : UserControl
     private readonly RavenSession _session;
     private readonly ShellPage _shell;
     private readonly Dictionary<string, BubbleView> _bubbles = new(StringComparer.Ordinal);
+    private readonly HistoryPages<Message> _pages = new(m => m.Id, m => m.AtMs);
     private readonly Queue<Action<Action>> _route = new();
     private readonly DispatcherQueueTimer _toastTimer;
     private readonly Avatar _headerAvatar = new(40, withDot: true);
@@ -149,8 +150,11 @@ public sealed partial class ChatView : UserControl
 
         try
         {
-            IReadOnlyList<Message> history = await _session.Engine.MessagesHistoryAsync(contact.Address, null, 100);
+            IReadOnlyList<Message> history = await _session.Engine.MessagesHistoryAsync(contact.Address, null, HistoryPages<Message>.PageSize);
             if (version != _loadVersion) return; // another friend was opened meanwhile
+            // So much came since the chat was last shown that its rows no longer meet the newest page: it starts over.
+            if (_pages.IsOpen && history.Count >= HistoryPages<Message>.PageSize && !history.Any(m => _bubbles.ContainsKey(m.Id))) ForgetMessages();
+            if (!_pages.IsOpen) _pages.Opened(history.Count);
             foreach (Message m in history.OrderBy(m => m.AtMs))
             {
                 _shell.RegisterMessage(m);
@@ -175,6 +179,7 @@ public sealed partial class ChatView : UserControl
     /// <summary>Every row of the open chat goes, and what the header and the away card knew from them.</summary>
     private void ForgetMessages()
     {
+        _pages.Forget();
         ResetRoute();
         Messages.Children.Clear();
         _bubbles.Clear();
@@ -634,6 +639,28 @@ public sealed partial class ChatView : UserControl
             return existing;
         }
 
+        BubbleView view = NewBubble(message);
+        // A line between days: "Today", "Yesterday", "Tue 2026-10-20".
+        if (_lastAtMs is not long last || RelativeTime.DifferentDays(last, message.AtMs))
+            Append(DayLine(message.AtMs));
+        if (_lastAtMs is not long newest || message.AtMs >= newest) _lastAtMs = message.AtMs;
+        Append(view.Root);
+        Render(view);
+        return view;
+    }
+
+    private void Render(BubbleView view)
+    {
+        RenderPhoto(view);
+        RenderTick(view, receipt: false);
+        RenderPath(view);
+        RenderBubbleStyle(view);
+        UpdateEmptyState(); // never "Say hello!" behind a bubble
+    }
+
+    /// <summary>The bubble of a message not shown yet; the caller puts it in its place.</summary>
+    private BubbleView NewBubble(Message message)
+    {
         var view = new BubbleView(message);
         Adopt(view, message);
         if (message.IsOutgoing)
@@ -660,17 +687,47 @@ public sealed partial class ChatView : UserControl
         view.Bubble.MaxWidth = _bubbleMaxWidth;
 
         _bubbles[message.Id] = view;
-        // A line between days: "Today", "Yesterday", "Tue 2026-10-20".
-        if (_lastAtMs is not long last || RelativeTime.DifferentDays(last, message.AtMs))
-            Append(DayLine(message.AtMs));
-        if (_lastAtMs is not long newest || message.AtMs >= newest) _lastAtMs = message.AtMs;
-        Append(view.Root);
-        RenderPhoto(view);
-        RenderTick(view, receipt: false);
-        RenderPath(view);
-        RenderBubbleStyle(view);
-        UpdateEmptyState(); // never "Say hello!" behind a bubble
         return view;
+    }
+
+    /// <summary>
+    /// The person scrolled up near the top: the page before goes above, and what they were reading
+    /// stays where it is on the screen.
+    /// </summary>
+    private async Task ShowOlderAsync()
+    {
+        if (_contact is not Contact contact) return;
+        IReadOnlyList<Message> older;
+        try
+        {
+            older = await _pages.ReadAsync(() => _bubbles.Values.Select(b => b.Message),
+                (before, limit) => _session.Engine.MessagesHistoryAsync(contact.Address, before, limit));
+        }
+        catch (Exception ex)
+        {
+            Ui.ShowError(ErrorBar, ex);
+            return;
+        }
+        if (older.Count == 0) return;
+        double below = Scroller.ScrollableHeight - Scroller.VerticalOffset;
+        // The first line of the chat goes when the page above ends on the same day.
+        if (Messages.Children.Count > 0 && Messages.Children[0] is FrameworkElement { Tag: long day } && !RelativeTime.DifferentDays(older[^1].AtMs, day))
+            Messages.Children.RemoveAt(0);
+        IReadOnlyList<bool> lines = _pages.DayLines(older);
+        int at = 0;
+        for (int i = 0; i < older.Count; i++)
+        {
+            Message message = older[i];
+            _shell.RegisterMessage(message);
+            if (lines[i]) Messages.Children.Insert(at++, DayLine(message.AtMs));
+            BubbleView view = NewBubble(message);
+            Messages.Children.Insert(at++, view.Root);
+            Render(view);
+        }
+        RenderAway();
+        Scroller.UpdateLayout();
+        Scroller.ChangeView(null, Scroller.ScrollableHeight - below, null, disableAnimation: true);
+        SightSoon();
     }
 
     /// <summary>Adds at the end of the chat, above the away card when it shows.</summary>
@@ -726,7 +783,7 @@ public sealed partial class ChatView : UserControl
         TextBlock text = Ui.Text(RelativeTime.Day(atMs, RavenSession.NowMs), "RavenMetaTertiaryTextStyle");
         text.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         AutomationProperties.SetHeadingLevel(text, AutomationHeadingLevel.Level3);
-        var line = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 14, 0, 8) };
+        var line = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 14, 0, 8), Tag = atMs }; // the tag: the day it says
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1164,7 +1221,9 @@ public sealed partial class ChatView : UserControl
     {
         try
         {
-            Message stopped = await _session.Engine.MessagesStopAsync(id);
+            Message stopped = _bubbles.TryGetValue(id, out BubbleView? view)
+                ? await StopSending.StopAsync(_session.Engine, view.Message)
+                : await _session.Engine.MessagesStopAsync(id);
             UpdateMessage(stopped);
             ErrorBar.IsOpen = false;
         }
@@ -1362,9 +1421,13 @@ public sealed partial class ChatView : UserControl
     private void OnScrollerViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
     {
         SightSoon(); // a photo flown past is not read
-        if (e.IsIntermediate) return;
-        _stickToEnd = Scroller.VerticalOffset >= Scroller.ScrollableHeight - 24;
-        if (_stickToEnd) NewMessagesPill.Visibility = Visibility.Collapsed;
+        if (!e.IsIntermediate)
+        {
+            _stickToEnd = Scroller.VerticalOffset >= Scroller.ScrollableHeight - 24;
+            if (_stickToEnd) NewMessagesPill.Visibility = Visibility.Collapsed;
+        }
+        // Not while it goes to its end (a chat that opens starts at the top for a moment).
+        if (!_stickToEnd && _pages.Wants(Scroller.VerticalOffset)) _ = ShowOlderAsync();
     }
 
     private void OnNewMessagesClick(object sender, RoutedEventArgs e) => ScrollToEnd();

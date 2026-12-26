@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Raven.Windows.Core.Engine;
+using Raven.Windows.Core.Media;
 using Raven.Windows.Core.Text;
 
 namespace Raven.Windows.Core.Mock;
@@ -265,8 +266,17 @@ public sealed partial class MockRaven
                 return new JsonObject();
             }
             case RavenOps.AttachmentsCancel:
-                RowWithAttachment(ReqString(a, "id"));
+            {
+                (Friend friend, Message row) = RowWithAttachment(ReqString(a, "id"));
+                if (!PhotoRules.CanStop(row)) return new JsonObject();
+                row.Attachment!.State = AttachmentStates.Failed;
+                row.State = MessageStates.Failed;
+                row.UntilMs = null;
+                RecomputeWaiting(friend);
+                Emit(EventKinds.State, NowMs, e => { e.Id = row.Id; e.State = row.State; });
+                EmitAttachment(row, row.Attachment.Id, NowMs);
                 return new JsonObject();
+            }
             default:
                 throw Bad($"{op} is not in the mock");
         }

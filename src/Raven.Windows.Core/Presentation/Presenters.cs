@@ -198,10 +198,6 @@ public static class TickPresenter
     /// <summary>A message of yours that was not sent: Send again and Delete show under its bubble.</summary>
     public static bool CanDelete(Message message) => message.IsOutgoing && message.State is MessageStates.TimeRanOut
         or MessageStates.Failed or MessageStates.NotSentMeetFirst;
-
-    /// <summary>States where the details dialog offers an action (Try now / Stop trying / Send again).</summary>
-    public static bool HasActions(Message message) => message.State is MessageStates.Waiting
-        or MessageStates.TimeRanOut or MessageStates.Failed or MessageStates.NotSentMeetFirst;
 }
 
 /// <summary>Settings &gt; Privacy: what this computer stores encrypted, as it is now (privacy.state "encrypted").</summary>

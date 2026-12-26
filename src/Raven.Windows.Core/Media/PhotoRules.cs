@@ -180,6 +180,11 @@ public static class PhotoRules
         return m.IsOutgoing && photoFailed && m.State != MessageStates.Delivered ? MessageStates.Failed : m.State;
     }
 
+    /// <summary>A photo of yours that is not all with the friend yet: it can be stopped (attachments.cancel).</summary>
+    public static bool CanStop(Message m) => m.IsOutgoing && m.State != MessageStates.Delivered
+        && m.Attachment is { Kind: AttachmentKinds.Photo, Id.Length: > 0, State: AttachmentStates.Sending or AttachmentStates.Sent or AttachmentStates.Waiting } a
+        && (a.Bytes <= 0 || a.BytesDone < a.Bytes);
+
     /// <summary>An attachment event on a row's photo: the new state and progress. False when the row has no photo of that id.</summary>
     public static bool ApplyEvent(Message m, string id, string state, long bytes, long bytesDone)
     {
