@@ -137,19 +137,8 @@ public sealed partial class ChatView : UserControl
         _contact = contact;
         if (!sameContact)
         {
-            ResetRoute();
-            Messages.Children.Clear();
-            _bubbles.Clear();
-            _inSight.Clear();
-            _away?.Forget();
-            _away = null;
-            _newest = null;
-            _lastAtMs = null;
-            _lastPath = null;
-            _lastPathKind = null;
-            ErrorBar.IsOpen = false;
+            ForgetMessages();
             Composer.Text = string.Empty;
-            NewMessagesPill.Visibility = Visibility.Collapsed;
             ForgetPhotoSend();
         }
         UpdateContact(contact);
@@ -183,10 +172,60 @@ public sealed partial class ChatView : UserControl
         Composer.Focus(FocusState.Programmatic);
     }
 
+    /// <summary>Every row of the open chat goes, and what the header and the away card knew from them.</summary>
+    private void ForgetMessages()
+    {
+        ResetRoute();
+        Messages.Children.Clear();
+        _bubbles.Clear();
+        _inSight.Clear();
+        _away?.Forget();
+        _away = null;
+        _newest = null;
+        _lastAtMs = null;
+        _lastPath = null;
+        _lastPathKind = null;
+        ErrorBar.IsOpen = false;
+        NewMessagesPill.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// The open chat was cleared: its rows go, a photo open in its window too, and what the engine
+    /// kept (a message still waiting) is read again. What you were writing stays.
+    /// </summary>
+    public async Task ClearedAsync()
+    {
+        if (_contact is not Contact contact) return;
+        _viewer?.Close();
+        DropImages();
+        ForgetMessages();
+        await ShowContactAsync(contact);
+    }
+
+    /// <summary>The open chat is gone (deleted, or its friend removed): nothing of it stays here, not what you were writing either.</summary>
+    public void Forget()
+    {
+        _loadVersion++; // a history still being read shows nothing
+        _viewer?.Close();
+        DropImages();
+        ForgetMessages();
+        _contact = null;
+        Composer.Text = string.Empty;
+        ForgetPhotoSend();
+    }
+
+    /// <summary>The memory keys of the photos and previews in the open chat's rows.</summary>
+    public IReadOnlySet<string> PhotoKeys()
+        => _bubbles.Values.Select(b => b.Message.Attachment?.Id).OfType<string>().SelectMany(id => new[] { id, PreviewKey(id) })
+            .ToHashSet(StringComparer.Ordinal);
+
     /// <summary>New data for the open friend (verified, name, presence, waiting...).</summary>
     public void UpdateContact(Contact contact)
     {
         if (_contact is not null && _contact.Address != contact.Address) return;
+        // Blocked, unblocked, or their words checked meanwhile: whether a photo can go is asked anew.
+        if (_contact is Contact before && (before.Blocked != contact.Blocked || before.Verified != contact.Verified))
+            _ = AskPhotoSendAsync(contact.Address);
         _contact = contact;
         string name = ContactPresenter.DisplayName(contact);
         NameText.Text = name;
@@ -1367,7 +1406,7 @@ public sealed partial class ChatView : UserControl
             Composer.Text = string.Empty;
             ErrorBar.IsOpen = false;
             _shell.RegisterMessage(sent);
-            if (sent.Address == _contact.Address)
+            if (sent.Address == _contact?.Address) // still open: the chat may have been closed meanwhile
             {
                 bool isNew = !_bubbles.ContainsKey(sent.Id);
                 BubbleView view = AddOrUpdate(sent);

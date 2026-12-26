@@ -72,12 +72,14 @@ public static class ContactPresenter
     }
 
     /// <summary>
-    /// The status line under the name. Priority: waiting messages, then "Not verified",
+    /// The status line under the name. Priority: blocked, then waiting messages, then "Not verified",
     /// then no address, then the last real contact ("In touch 5 min ago", never "online"),
     /// then "No recent contact".
     /// </summary>
     public static string StatusLine(Contact contact, long nowMs)
     {
+        if (contact.Blocked)
+            return WindowsText.Get("windows.chat.blocked");
         if (contact.Waiting is { Count: > 0 } waiting)
             return Loc.Format("home.waiting", ("n", waiting.Count), ("time", RelativeTime.Deadline(waiting.UntilMs, nowMs)));
         if (!contact.Verified)
@@ -104,8 +106,8 @@ public static class ContactPresenter
         return path.Length > 0 ? path : null;
     }
 
-    /// <summary>Presence for the dot; unknown values from a newer engine show as "none".</summary>
-    public static string DotPresence(Contact contact) => contact.Presence switch
+    /// <summary>Presence for the dot; unknown values from a newer engine show as "none", and so does a blocked friend.</summary>
+    public static string DotPresence(Contact contact) => contact.Blocked ? Presences.None : contact.Presence switch
     {
         Presences.InTouch => Presences.InTouch,
         Presences.Waiting => Presences.Waiting,

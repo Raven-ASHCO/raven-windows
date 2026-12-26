@@ -43,6 +43,8 @@ public sealed partial class MockRaven
         public readonly List<GroupMember> Members = new();
         public readonly List<GroupMessage> Messages = new();
         public int Unread;
+        public bool Pinned;
+        public long? HiddenAtMs;
     }
 
     private bool GroupsLive => _lab;
@@ -134,6 +136,25 @@ public sealed partial class MockRaven
             {
                 MockGroup g = FindGroup(ReqString(a, "group"));
                 return new JsonObject { ["message"] = ToNode(SendToGroup(g, ReqString(a, "text"))) };
+            }
+
+            case RavenOps.GroupsClear:
+                return ClearGroup(FindGroup(ReqString(a, "group")), OptBool(a, "include_pending") ?? false);
+
+            case RavenOps.ChatsPin:
+            {
+                MockGroup g = FindGroup(ReqString(a, "group"));
+                g.Pinned = OptBool(a, "pinned") ?? throw Bad("\"pinned\" is required (true or false)");
+                return Obj(("pinned", g.Pinned));
+            }
+
+            case RavenOps.ChatsDelete:
+            {
+                MockGroup g = FindGroup(ReqString(a, "group"));
+                JsonObject cleared = ClearGroup(g, includePending: false);
+                g.HiddenAtMs = NowMs;
+                cleared["deleted"] = true;
+                return cleared;
             }
 
             case RavenOps.GroupsMarkRead:
@@ -392,7 +413,9 @@ public sealed partial class MockRaven
             ("admin_address", g.AdminAddress),
             ("admin_name", admin?.Name ?? "?"),
             ("members", g.Members.Count),
-            ("unread", g.Unread));
+            ("unread", g.Unread),
+            ("pinned", g.Pinned),
+            ("hidden", g.HiddenAtMs is long at && (last?.AtMs ?? 0) <= at));
         if (last is not null)
         {
             node["last_ms"] = last.AtMs;

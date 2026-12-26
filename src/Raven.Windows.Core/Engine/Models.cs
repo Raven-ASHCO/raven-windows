@@ -23,6 +23,9 @@ public static class RavenOps
     public const string ContactsRemove = "contacts.remove";
     public const string ContactsSetAddress = "contacts.set_address";
     public const string ContactsWarm = "contacts.warm";
+    public const string ContactsBlock = "contacts.block";
+    public const string ContactsUnblock = "contacts.unblock";
+    public const string ContactsUnverify = "contacts.unverify";
     public const string VerifyCheckWords = "verify.check_words";
     public const string VerifyCheckOldCode = "verify.check_old_code";
     public const string VerifyWordHint = "verify.word_hint";
@@ -31,6 +34,9 @@ public static class RavenOps
     public const string MessagesRetry = "messages.retry";
     public const string MessagesStop = "messages.stop";
     public const string MessagesDelete = "messages.delete";
+    public const string MessagesClear = "messages.clear";
+    public const string ChatsDelete = "chats.delete";
+    public const string ChatsPin = "chats.pin";
     public const string MessagesDetails = "messages.details";
     public const string MessagesMarkRead = "messages.mark_read";
     public const string NodeStatus = "node.status";
@@ -63,6 +69,7 @@ public static class RavenOps
     public const string GroupsHistory = "groups.history";
     public const string GroupsSend = "groups.send";
     public const string GroupsMarkRead = "groups.mark_read";
+    public const string GroupsClear = "groups.clear";
     // Photos (API.md, "Photos"). attachments.export is left out on purpose: Save writes a copy
     // drawn again from the photo's pixels, never the bytes as they came.
     public const string AttachmentsCanSend = "attachments.can_send";
@@ -366,7 +373,12 @@ public sealed class Contact
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("short_address")] public string ShortAddress { get; set; } = "";
     [JsonPropertyName("verified")] public bool Verified { get; set; }
+    /// <summary>Their messages are dropped and nothing goes to them; they are not told (API.md, "Chat controls").</summary>
     [JsonPropertyName("blocked")] public bool Blocked { get; set; }
+    /// <summary>The chat is pinned: it comes first in the list.</summary>
+    [JsonPropertyName("pinned")] public bool Pinned { get; set; }
+    /// <summary>The chat was deleted from the list and no message came since; the friend stays.</summary>
+    [JsonPropertyName("hidden")] public bool Hidden { get; set; }
     [JsonPropertyName("presence")] public string Presence { get; set; } = Presences.None;
     [JsonPropertyName("last_contact_ms")] public long? LastContactMs { get; set; }
     [JsonPropertyName("waiting")] public WaitingInfo? Waiting { get; set; }
@@ -399,6 +411,14 @@ public sealed class WarmAnswer
     [JsonPropertyName("warming")] public bool Warming { get; set; }
     /// <summary>Why not: off, soon, not_verified, blocked, tor_not_ready, no_tor_route, node_off...</summary>
     [JsonPropertyName("why")] public string? Why { get; set; }
+}
+
+/// <summary>Result of messages.clear, groups.clear and chats.delete.</summary>
+public sealed class ClearedChat
+{
+    [JsonPropertyName("cleared")] public long Cleared { get; set; }
+    /// <summary>Messages of yours that still wait and stay.</summary>
+    [JsonPropertyName("pending_kept")] public long PendingKept { get; set; }
 }
 
 public sealed class Message
@@ -1128,6 +1148,9 @@ public sealed class Group
     /// The sidebar shows no newest message, so nothing names last_from yet.
     /// </summary>
     [JsonPropertyName("last_from_friend")] public bool? LastFromFriend { get; set; }
+    /// <summary>As a Contact's: pinned, and deleted from the list with no message since.</summary>
+    [JsonPropertyName("pinned")] public bool Pinned { get; set; }
+    [JsonPropertyName("hidden")] public bool Hidden { get; set; }
 
     [JsonIgnore] public bool IsActive => Status == GroupStatuses.Active;
 }

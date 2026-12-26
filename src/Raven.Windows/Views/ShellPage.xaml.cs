@@ -95,7 +95,7 @@ public sealed partial class ShellPage : UserControl
         await RefreshGroupsAsync();
         await LearnWaitingMessagesAsync();
 
-        FriendRow? first = _rows.Values.FirstOrDefault();
+        FriendRow? first = _rows.Values.OrderBy(r => Nav.MenuItems.IndexOf(r.Item)).FirstOrDefault(r => !r.Contact.Hidden);
         if (first is not null) Select(first.Address);
         else ShowEmptyState();
 
@@ -155,9 +155,10 @@ public sealed partial class ShellPage : UserControl
     /// <summary>Settings &gt; Appearance changed the theme: the window follows.</summary>
     public event Action<ThemeChoice>? ThemeChosen;
 
-    /// <summary>The friends in the sidebar's order with their unread counts (the tray menu lists them).</summary>
+    /// <summary>The friends in the sidebar's order with their unread counts (the tray menu lists them, without the deleted chats).</summary>
     public IReadOnlyList<(Contact Contact, int Unread)> TrayFriends() =>
         _rows.Values
+            .Where(r => !r.Contact.Hidden)
             .OrderBy(r => Nav.MenuItems.IndexOf(r.Item))
             .Select(r => (r.Contact, r.Unread))
             .ToList();
@@ -225,25 +226,150 @@ public sealed partial class ShellPage : UserControl
         if (dialog.Renamed) await RefreshContactsAsync();
     }
 
-    /// <summary>A friend's right-click menu: rename, check words, routes (E1; the terminal app's friend page has them).</summary>
-    private MenuFlyout FriendMenu(string address)
+    // ------------------------------------------------------------------ a row's menu (right click, the menu key)
+
+    /// <summary>A friend's menu (<see cref="ChatMenu"/>): filled again each time it opens, from the row as it is then.</summary>
+    private MenuFlyout FriendMenu(Contact contact)
     {
-        Contact? Current() => _rows.TryGetValue(address, out FriendRow? r) ? r.Contact : null;
+        string address = contact.Address;
+        void Do(ChatAction action) => _ = SafeHandler.RunAsync("a friend's menu", () => FriendActionAsync(action, address), ShowError);
         var menu = new MenuFlyout();
-        var rename = new MenuFlyoutItem { Text = Loc.Get("contact.rename") };
-        rename.Click += (_, _) => { if (Current() is Contact c) _ = OpenRenameAsync(c); };
-        var words = new MenuFlyoutItem { Text = Loc.Get("home.banner.notVerified.action") };
-        words.Click += (_, _) => { if (Current() is Contact c) _ = OpenCheckWordsAsync(c); };
-        var routes = new MenuFlyoutItem { Text = Loc.Get("network.routes.button") };
-        routes.Click += (_, _) => { if (Current() is Contact c) _ = OpenRoutesAsync(c); };
+        Fill(menu, ChatMenu.ForFriend(contact), Do);
         menu.Opening += (_, _) =>
         {
-            if (Current() is Contact c) routes.Text = Loc.Format("network.routes.title", ("name", ContactPresenter.DisplayName(c)));
+            if (_rows.TryGetValue(address, out FriendRow? row)) Fill(menu, ChatMenu.ForFriend(row.Contact), Do);
         };
-        menu.Items.Add(rename);
-        menu.Items.Add(words);
-        menu.Items.Add(routes);
         return menu;
+    }
+
+    private MenuFlyout GroupMenu(Group group)
+    {
+        string id = group.Id;
+        void Do(ChatAction action) => _ = SafeHandler.RunAsync("a group's menu", () => GroupActionAsync(action, id), ShowError);
+        var menu = new MenuFlyout();
+        Fill(menu, ChatMenu.ForGroup(group), Do);
+        menu.Opening += (_, _) =>
+        {
+            if (_groupRows.TryGetValue(id, out GroupRow? row)) Fill(menu, ChatMenu.ForGroup(row.Group), Do);
+        };
+        return menu;
+    }
+
+    private static void Fill(MenuFlyout menu, IReadOnlyList<IReadOnlyList<ChatMenu.Item>> parts, Action<ChatAction> chosen)
+    {
+        menu.Items.Clear();
+        foreach (IReadOnlyList<ChatMenu.Item> part in parts)
+        {
+            if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+            foreach (ChatMenu.Item item in part)
+            {
+                var row = new MenuFlyoutItem { Text = item.Text };
+                row.Click += (_, _) => chosen(item.Action);
+                menu.Items.Add(row);
+            }
+        }
+    }
+
+    /// <summary>Does what was chosen in a friend's menu; what cannot be taken back at once is asked first.</summary>
+    private async Task FriendActionAsync(ChatAction action, string address)
+    {
+        if (!_rows.TryGetValue(address, out FriendRow? row)) return;
+        switch (action)
+        {
+            case ChatAction.Rename:
+                await OpenRenameAsync(row.Contact);
+                return;
+            case ChatAction.CheckWords:
+                await OpenCheckWordsAsync(row.Contact);
+                return;
+            case ChatAction.Routes:
+                await OpenRoutesAsync(row.Contact);
+                return;
+        }
+        if (!await MayAsync(ChatQuestion.For(action, row.DisplayName, group: false))) return;
+        bool done = false;
+        try
+        {
+            await _session.Chats.FriendAsync(action, address);
+            done = true;
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex); // a part of it may be done: the list and the chat show what is so
+        }
+        if (action is ChatAction.Clear or ChatAction.Delete or ChatAction.Remove)
+        {
+            if (done && action != ChatAction.Clear) CloseChatOf(address);
+            else if (_chat is not null && _chat.Address == address) await _chat.ClearedAsync();
+            // The chat's photos go from memory too, at once.
+            _session.Media.Bubbles.KeepOnly(_chat?.PhotoKeys() ?? new HashSet<string>());
+        }
+        await RefreshContactsAsync();
+    }
+
+    /// <summary>The same for a group.</summary>
+    private async Task GroupActionAsync(ChatAction action, string id)
+    {
+        if (!_groupRows.TryGetValue(id, out GroupRow? row)) return;
+        if (action == ChatAction.Members)
+        {
+            await OpenGroupMembersAsync(id);
+            return;
+        }
+        if (!await MayAsync(ChatQuestion.For(action, row.DisplayName, group: true))) return;
+        bool done = false;
+        try
+        {
+            await _session.Chats.GroupAsync(action, id);
+            done = true;
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+        if (_groupChat is not null && _groupChat.GroupId == id)
+        {
+            if (done && action == ChatAction.Delete)
+            {
+                _groupChat.Forget();
+                if (ShowsGroup) CloseChat();
+                else if (_selectedGroup == id) ClearSelection();
+            }
+            else if (action is ChatAction.Clear or ChatAction.Delete)
+            {
+                await _groupChat.ClearedAsync();
+            }
+        }
+        await RefreshGroupsAsync();
+    }
+
+    /// <summary>Nothing to ask, or the person said yes.</summary>
+    private async Task<bool> MayAsync(ChatQuestion? question)
+        => question is null || (XamlRoot is not null && await ChatQuestionDialog.AskAsync(question, XamlRoot));
+
+    /// <summary>This friend's chat is gone (deleted, or the friend removed): nothing of it stays in the chat view.</summary>
+    private void CloseChatOf(string address)
+    {
+        if (_chat is not null && _chat.Address == address) _chat.Forget();
+        if (_selectedAddress != address) return;
+        if (ShowsChat) CloseChat();
+        else ClearSelection();
+    }
+
+    /// <summary>No chat is open. No other one opens by itself: opening one would mark it read.</summary>
+    private void CloseChat()
+    {
+        ClearSelection();
+        _selecting = true;
+        try
+        {
+            Nav.SelectedItem = null;
+        }
+        finally
+        {
+            _selecting = false;
+        }
+        ShowEmptyState();
     }
 
     public async Task OpenAddFriendAsync()
@@ -472,6 +598,7 @@ public sealed partial class ShellPage : UserControl
     {
         _selectedAddress = null;
         _selectedGroup = null;
+        ApplySearch(); // a deleted chat that was open leaves the list again
     }
 
     private void ShowNetwork()
@@ -543,6 +670,7 @@ public sealed partial class ShellPage : UserControl
         if (!_rows.TryGetValue(address, out FriendRow? row)) return;
         _selectedAddress = address;
         _selectedGroup = null;
+        ApplySearch();
         _chat ??= new ChatView(_session, this);
         Show(_chat);
         UpdateLabBar();
@@ -555,6 +683,7 @@ public sealed partial class ShellPage : UserControl
         if (!_groupRows.TryGetValue(id, out GroupRow? row)) return;
         _selectedGroup = id;
         _selectedAddress = null;
+        ApplySearch();
         _groupChat ??= new GroupChatView(_session, this);
         Show(_groupChat);
         UpdateLabBar();
@@ -624,6 +753,13 @@ public sealed partial class ShellPage : UserControl
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        if (_rows.Count > 0)
+        {
+            // Friends, but no chat is open (it was deleted, or every chat was).
+            panel.Children.Add(Ui.Text(WindowsText.Get("windows.chat.none"), "RavenSecondaryTextStyle"));
+            Body.Content = panel;
+            return;
+        }
         panel.Children.Add(Ui.Text(Loc.Get("home.noFriends"), "RavenSecondaryTextStyle"));
         var add = new Button
         {
@@ -646,13 +782,13 @@ public sealed partial class ShellPage : UserControl
         string query = SearchBox.Text?.Trim() ?? string.Empty;
         foreach (FriendRow row in _rows.Values)
         {
-            bool match = query.Length == 0 || row.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase);
-            row.Item.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+            bool shows = ChatList.Shows(row.Contact.Hidden, row.Address == _selectedAddress, row.DisplayName, query);
+            row.Item.Visibility = shows ? Visibility.Visible : Visibility.Collapsed;
         }
         foreach (GroupRow row in _groupRows.Values)
         {
-            bool match = query.Length == 0 || row.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase);
-            row.Item.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+            bool shows = ChatList.Shows(row.Group.Hidden, row.Id == _selectedGroup, row.DisplayName, query);
+            row.Item.Visibility = shows ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
@@ -666,7 +802,7 @@ public sealed partial class ShellPage : UserControl
         IReadOnlyList<Contact> contacts;
         try
         {
-            contacts = await _session.Engine.ContactsListAsync();
+            contacts = ChatList.Order(await _session.Engine.ContactsListAsync());
         }
         catch (Exception ex)
         {
@@ -687,7 +823,7 @@ public sealed partial class ShellPage : UserControl
             else
             {
                 row = new FriendRow(contact, now);
-                row.Item.ContextFlyout = FriendMenu(contact.Address);
+                row.Item.ContextFlyout = FriendMenu(contact);
                 row.SetActive(_active);
                 _rows[contact.Address] = row;
             }
@@ -695,7 +831,7 @@ public sealed partial class ShellPage : UserControl
             row.SetUnread(contact.Unread);
             _session.Avatars.ShowFriend(row.Avatar, contact);
 
-            // Keep the engine's order in the pane.
+            // Pinned chats first, then the engine's order.
             int current = Nav.MenuItems.IndexOf(row.Item);
             if (current != insertAt)
             {
@@ -720,6 +856,7 @@ public sealed partial class ShellPage : UserControl
             Nav.MenuItems.Remove(_rows[gone].Item);
             _session.Avatars.Forget(_rows[gone].Avatar);
             _rows.Remove(gone);
+            CloseChatOf(gone); // removed here, or in the terminal app
         }
         // A friend no longer verified, blocked or removed takes their picture out of memory.
         _session.Avatars.KeepOnly(contacts);
@@ -755,13 +892,14 @@ public sealed partial class ShellPage : UserControl
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         int insertAt = Nav.MenuItems.IndexOf(GroupsHeader) + 1;
-        foreach (Group group in list.Available ? list.Groups : new List<Group>())
+        foreach (Group group in ChatList.Order(list.Available ? list.Groups : new List<Group>()))
         {
             seen.Add(group.Id);
             bool known = _groupRows.TryGetValue(group.Id, out GroupRow? row);
             if (!known)
             {
                 row = new GroupRow(group);
+                row.Item.ContextFlyout = GroupMenu(group);
                 _groupRows[group.Id] = row;
             }
             bool needMembers = row!.Members is null || row.Members.Count != group.Members;

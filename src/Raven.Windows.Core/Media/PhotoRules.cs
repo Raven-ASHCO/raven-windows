@@ -587,6 +587,13 @@ public sealed class PhotoMemory<TValue>
         _items.RemoveAt(at);
     }
 
+    /// <summary>Only these stay (a chat was cleared or a friend removed: its photos go from memory at once).</summary>
+    public void KeepOnly(IReadOnlySet<string> ids)
+    {
+        _items.RemoveAll(i => !ids.Contains(i.Id));
+        Used = _items.Sum(i => i.Cost);
+    }
+
     /// <summary>Everything goes (a lock).</summary>
     public void Clear()
     {

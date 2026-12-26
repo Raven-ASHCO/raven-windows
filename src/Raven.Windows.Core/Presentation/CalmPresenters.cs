@@ -130,9 +130,10 @@ public static class AwayPresenter
 {
     public readonly record struct Card(string Title, string Body, string? Held, string? OldestId, int Count);
 
-    /// <summary>The card, or null when no message to the friend waits.</summary>
+    /// <summary>The card, or null when no message to the friend waits (or they are blocked: nothing goes to them).</summary>
     public static Card? For(Contact contact, IEnumerable<Message> messages, long nowMs)
     {
+        if (contact.Blocked) return null;
         List<Message> waiting = messages.Where(m => m.IsOutgoing && m.State == MessageStates.Waiting).OrderBy(m => m.AtMs).ToList();
         int count = Math.Max(waiting.Count, contact.Waiting?.Count ?? 0);
         if (count == 0) return null;

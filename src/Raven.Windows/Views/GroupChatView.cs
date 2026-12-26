@@ -276,14 +276,9 @@ public sealed class GroupChatView : UserControl
         _contacts = contacts;
         if (!same)
         {
-            _messages.Children.Clear();
-            _bubbles.Clear();
-            _open.Clear();
-            _lastAtMs = null;
+            ForgetMessages();
             _members = new List<GroupMember>();
             _composer.Text = string.Empty;
-            _error.IsOpen = false;
-            _newPill.Visibility = Visibility.Collapsed;
         }
         UpdateGroup(group);
         _stickToEnd = true;
@@ -306,6 +301,34 @@ public sealed class GroupChatView : UserControl
         if (group.IsActive) _composer.Focus(FocusState.Programmatic);
     }
 
+    private void ForgetMessages()
+    {
+        _messages.Children.Clear();
+        _bubbles.Clear();
+        _open.Clear();
+        _lastAtMs = null;
+        _error.IsOpen = false;
+        _newPill.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The open group's chat was cleared: its rows go, and what the engine kept is read again. What you were writing stays.</summary>
+    public async Task ClearedAsync()
+    {
+        if (_group is not Group group) return;
+        ForgetMessages();
+        await ShowGroupAsync(group, _contacts);
+    }
+
+    /// <summary>The open group's chat was deleted: nothing of it stays here.</summary>
+    public void Forget()
+    {
+        _loadVersion++;
+        ForgetMessages();
+        _group = null;
+        _members = new List<GroupMember>();
+        _composer.Text = string.Empty;
+    }
+
     /// <summary>
     /// group_changed or group_message for the open group: the members and the messages again
     /// (new ones rise in; the rings of yours fill as members confirm).
@@ -314,14 +337,15 @@ public sealed class GroupChatView : UserControl
     {
         if (_group is null) return;
         string id = _group.Id;
+        int version = _loadVersion;
         try
         {
             GroupView view = await _session.Engine.GroupsGetAsync(id);
-            if (_group?.Id != id) return;
+            if (version != _loadVersion) return; // opened, cleared or closed meanwhile: that reads it itself
             _members = view.Members;
             UpdateGroup(view.Group);
             IReadOnlyList<GroupMessage> history = await _session.Engine.GroupsHistoryAsync(id, null, 100);
-            if (_group?.Id != id) return;
+            if (version != _loadVersion) return;
             foreach (GroupMessage m in history.OrderBy(m => m.AtMs))
             {
                 bool isNew = !_bubbles.ContainsKey(m.Id);
@@ -509,7 +533,7 @@ public sealed class GroupChatView : UserControl
             GroupSent sent = await _session.Engine.GroupsSendAsync(_group.Id, text);
             _composer.Text = string.Empty;
             _error.IsOpen = false;
-            if (sent.Message.Group == _group.Id || string.IsNullOrEmpty(sent.Message.Group))
+            if (_group is Group open && (sent.Message.Group == open.Id || string.IsNullOrEmpty(sent.Message.Group)))
             {
                 bool isNew = !_bubbles.ContainsKey(sent.Message.Id);
                 GroupBubble bubble = AddOrUpdate(sent.Message, receiptsChanged: false);

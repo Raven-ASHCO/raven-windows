@@ -7,7 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Raven.Windows.Core.Engine;
+using Raven.Windows.Core.Presentation;
 using Raven.Windows.Core.Text;
+using Raven.Windows.Core.ViewModels;
 
 namespace Raven.Windows.Tests;
 
@@ -105,6 +107,51 @@ public sealed class EngineTests
             RavenException stranger = await Assert.ThrowsExactlyAsync<RavenException>(() => engine.ContactsWarmAsync(me.Address, why));
             Assert.AreEqual(RavenErrorCodes.NotAContact, stranger.Code, why);
         }
+    }
+
+    /// <summary>
+    /// The calls behind a chat's menu, under the names the app calls them by, on a friend who is not
+    /// there: a public test key (RFC 8032, 7.1, test 2). Nothing is sent. The friend goes again, as
+    /// other tests expect none.
+    /// </summary>
+    [TestMethod]
+    public async Task ChatControls_WorkOnAFriend_AndLeaveNoneBehind()
+    {
+        const string address = "rvn1qyulwy7s5ezz20cy222zrw04rwds39uapqakqskn";
+        const string invite = "raven:" + address + ":3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
+        IRavenEngine engine = EngineLab.Engine();
+        await EngineLab.SetUpProfileAsync(engine);
+        var chats = new ChatControls(engine);
+        async Task<Contact> FriendAsync() => (await engine.ContactsListAsync()).Single(c => c.Address == address);
+
+        Contact added = await engine.ContactsAddAsync(invite, "Test Friend");
+        try
+        {
+            Assert.AreEqual(address, added.Address);
+            Assert.IsFalse(added.Pinned || added.Hidden || added.Blocked);
+
+            await chats.FriendAsync(ChatAction.Pin, address);
+            Assert.IsTrue((await FriendAsync()).Pinned);
+            await chats.FriendAsync(ChatAction.Unpin, address);
+            Assert.IsFalse((await FriendAsync()).Pinned);
+
+            await chats.FriendAsync(ChatAction.Block, address);
+            Assert.IsTrue((await FriendAsync()).Blocked);
+            RavenException refused = await Assert.ThrowsExactlyAsync<RavenException>(() => engine.MessagesSendAsync(address, "Hello"));
+            Assert.AreEqual(RavenErrorCodes.ContactBlocked, refused.Code);
+            await chats.FriendAsync(ChatAction.Unblock, address);
+            Assert.IsFalse((await FriendAsync()).Blocked);
+
+            await chats.FriendAsync(ChatAction.Clear, address);
+            Assert.IsFalse((await FriendAsync()).Hidden, "a cleared chat stays in the list");
+            await chats.FriendAsync(ChatAction.Delete, address);
+            Assert.IsTrue((await FriendAsync()).Hidden, "a deleted one does not");
+        }
+        finally
+        {
+            await chats.FriendAsync(ChatAction.Remove, address);
+        }
+        Assert.AreEqual(0, (await engine.ContactsListAsync()).Count);
     }
 
     [TestMethod]

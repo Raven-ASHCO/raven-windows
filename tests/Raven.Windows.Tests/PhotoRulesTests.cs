@@ -248,6 +248,9 @@ public sealed class PhotoRulesTests
         Assert.IsFalse(m.Contains("huge"));
         m.Insert("a", 4, 10);
         Assert.AreEqual(50L, m.Used);
+        m.KeepOnly(new HashSet<string> { "a", "never here" }); // another chat was cleared
+        Assert.IsTrue(m.Contains("a") && !m.Contains("c"));
+        Assert.AreEqual(10L, m.Used);
         m.Clear();
         Assert.AreEqual(0, m.Count);
         Assert.AreEqual(0L, m.Used);

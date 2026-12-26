@@ -266,6 +266,7 @@ public sealed partial class MockRaven : IRavenEngine
                 foreach (Friend friend in _friends.OrderBy(x => x.Contact.Name, StringComparer.OrdinalIgnoreCase))
                 {
                     SetPictureMembers(friend);
+                    SetHidden(friend);
                     list.Add(ToNode(friend.Contact));
                 }
                 return new JsonObject { ["contacts"] = list };
@@ -306,6 +307,15 @@ public sealed partial class MockRaven : IRavenEngine
                 if (c.Verified && !c.Blocked) return Obj(("warming", true));
                 return Obj(("warming", false), ("why", c.Blocked ? "blocked" : "not_verified"));
             }
+
+            case RavenOps.ContactsBlock:
+            case RavenOps.ContactsUnblock:
+            case RavenOps.ContactsUnverify:
+            case RavenOps.MessagesClear:
+            case RavenOps.ChatsDelete:
+            case RavenOps.ChatsPin:
+                RequireReady();
+                return ChatControlsDispatch(op, a);
 
             case RavenOps.VerifyCheckWords:
                 RequireReady();
@@ -447,6 +457,7 @@ public sealed partial class MockRaven : IRavenEngine
             case RavenOps.GroupsHistory:
             case RavenOps.GroupsSend:
             case RavenOps.GroupsMarkRead:
+            case RavenOps.GroupsClear:
                 return GroupsDispatch(op, a);
 
             case RavenOps.AttachmentsCanSend:
@@ -663,6 +674,8 @@ public sealed partial class MockRaven : IRavenEngine
 
     private Message Send(Friend friend, string text)
     {
+        if (friend.Contact.Blocked)
+            throw new MockError(RavenErrorCodes.ContactBlocked, "You blocked this friend, so nothing goes to them. Unblock them first.", "the friend is on this profile's block list");
         if (!_node.Running)
         {
             throw new MockError(RavenErrorCodes.NodeNotRunning,
@@ -984,6 +997,7 @@ public sealed partial class MockRaven : IRavenEngine
 
     private void Incoming(Friend friend, string text, long t)
     {
+        if (friend.Contact.Blocked) return; // dropped, and nobody is told
         var message = new Message
         {
             Id = NextId(),
@@ -1086,6 +1100,9 @@ public sealed partial class MockRaven : IRavenEngine
 
         /// <summary>The newest message read (messages.mark_read), as the engine's read marker.</summary>
         public string? ReadUpTo { get; set; }
+
+        /// <summary>When the chat was deleted from the list (chats.delete).</summary>
+        public long? HiddenAtMs { get; set; }
     }
 
     private sealed record Scheduled(long DueMs, long Order, Action<long> Run);

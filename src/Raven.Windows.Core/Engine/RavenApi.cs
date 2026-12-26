@@ -81,6 +81,17 @@ public static class RavenApi
     public static async Task<Contact> ContactsSetAddressAsync(this IRavenEngine e, string address, string lan, CancellationToken ct = default)
         => (await e.CallAsync<ContactResult>(RavenOps.ContactsSetAddress, new JsonObject { ["address"] = address, ["lan"] = lan }, ct).ConfigureAwait(false)).Contact;
 
+    /// <summary>Their messages are dropped and nothing goes to them; the contact and the chat stay.</summary>
+    public static async Task<Contact> ContactsBlockAsync(this IRavenEngine e, string address, CancellationToken ct = default)
+        => (await e.CallAsync<ContactResult>(RavenOps.ContactsBlock, new JsonObject { ["address"] = address }, ct).ConfigureAwait(false)).Contact;
+
+    public static async Task<Contact> ContactsUnblockAsync(this IRavenEngine e, string address, CancellationToken ct = default)
+        => (await e.CallAsync<ContactResult>(RavenOps.ContactsUnblock, new JsonObject { ["address"] = address }, ct).ConfigureAwait(false)).Contact;
+
+    /// <summary>Not verified any more, until the words are checked again; the contact, the chat and the routes stay.</summary>
+    public static async Task<Contact> ContactsUnverifyAsync(this IRavenEngine e, string address, CancellationToken ct = default)
+        => (await e.CallAsync<ContactResult>(RavenOps.ContactsUnverify, new JsonObject { ["address"] = address }, ct).ConfigureAwait(false)).Contact;
+
     /// <summary>Readies the way over Tor to a verified friend before a message goes; <paramref name="why"/> is one of <see cref="WarmReasons"/>.</summary>
     public static Task<WarmAnswer> ContactsWarmAsync(this IRavenEngine e, string address, string why, CancellationToken ct = default)
         => e.CallAsync<WarmAnswer>(RavenOps.ContactsWarm, new JsonObject { ["address"] = address, ["why"] = why }, ct);
@@ -134,6 +145,22 @@ public static class RavenApi
     /// <summary>messages.delete: an ended message of yours (not sent, failed, time ran out) leaves the chat for good.</summary>
     public static async Task MessagesDeleteAsync(this IRavenEngine e, string id, CancellationToken ct = default)
         => await e.CallAsync(RavenOps.MessagesDelete, new JsonObject { ["id"] = id }, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// messages.clear: this computer's messages of the chat go for good. Yours that still wait stay
+    /// and are sent, unless <paramref name="includePending"/> stops them first (a waiting photo is
+    /// stopped either way).
+    /// </summary>
+    public static Task<ClearedChat> MessagesClearAsync(this IRavenEngine e, string address, bool includePending, CancellationToken ct = default)
+        => e.CallAsync<ClearedChat>(RavenOps.MessagesClear, new JsonObject { ["address"] = address, ["include_pending"] = includePending }, ct);
+
+    /// <summary>chats.delete: cleared, and out of the list until a new message comes; the friend stays.</summary>
+    public static Task<ClearedChat> ChatsDeleteAsync(this IRavenEngine e, string address, CancellationToken ct = default)
+        => e.CallAsync<ClearedChat>(RavenOps.ChatsDelete, new JsonObject { ["address"] = address }, ct);
+
+    /// <summary>chats.pin: first in the list, or no longer.</summary>
+    public static async Task ChatsPinAsync(this IRavenEngine e, string address, bool pinned, CancellationToken ct = default)
+        => await e.CallAsync(RavenOps.ChatsPin, new JsonObject { ["address"] = address, ["pinned"] = pinned }, ct).ConfigureAwait(false);
 
     /// <summary>
     /// messages.mark_read: the friend's chat is read up to <paramref name="upTo"/> (default its
@@ -323,6 +350,18 @@ public static class RavenApi
     /// <summary>The group counts as read on this computer.</summary>
     public static async Task<int> GroupsMarkReadAsync(this IRavenEngine e, string group, CancellationToken ct = default)
         => (await e.CallAsync<MarkReadResult>(RavenOps.GroupsMarkRead, new JsonObject { ["group"] = group }, ct).ConfigureAwait(false)).Unread;
+
+    /// <summary>groups.clear: as messages.clear, for a group.</summary>
+    public static Task<ClearedChat> GroupsClearAsync(this IRavenEngine e, string group, bool includePending, CancellationToken ct = default)
+        => e.CallAsync<ClearedChat>(RavenOps.GroupsClear, new JsonObject { ["group"] = group, ["include_pending"] = includePending }, ct);
+
+    /// <summary>chats.delete for a group: you stay a member.</summary>
+    public static Task<ClearedChat> GroupChatsDeleteAsync(this IRavenEngine e, string group, CancellationToken ct = default)
+        => e.CallAsync<ClearedChat>(RavenOps.ChatsDelete, new JsonObject { ["group"] = group }, ct);
+
+    /// <summary>chats.pin for a group.</summary>
+    public static async Task GroupChatsPinAsync(this IRavenEngine e, string group, bool pinned, CancellationToken ct = default)
+        => await e.CallAsync(RavenOps.ChatsPin, new JsonObject { ["group"] = group, ["pinned"] = pinned }, ct).ConfigureAwait(false);
 
     private static JsonArray Addresses(IReadOnlyList<string> members)
         => new(members.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());

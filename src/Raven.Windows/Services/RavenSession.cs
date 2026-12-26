@@ -41,6 +41,7 @@ public sealed class RavenSession
         _pollTimer.Tick += (_, _) => _ = PollOnceAsync();
         Picture = new YourPictureViewModel(Engine);
         Warm = new WarmUps(Engine);
+        Chats = new ChatControls(Engine);
         // A lock: what Settings knew of your picture goes, and answers from before it are dropped.
         Media.Dropped += Picture.Lock;
         Avatars = new AvatarPictures(this);
@@ -50,6 +51,9 @@ public sealed class RavenSession
 
     /// <summary>Readies the way over Tor to a friend when their chat opens and when the person writes.</summary>
     public WarmUps Warm { get; }
+
+    /// <summary>Pin, clear, delete, remove the verification, block and remove (a row's menu; it asked first).</summary>
+    public ChatControls Chats { get; }
 
     /// <summary>
     /// Every decoded photo and picture the window holds, in memory only (the bubbles, the viewer,
