@@ -26,6 +26,7 @@ public static class RavenOps
     public const string ContactsBlock = "contacts.block";
     public const string ContactsUnblock = "contacts.unblock";
     public const string ContactsUnverify = "contacts.unverify";
+    public const string ContactsSetLooks = "contacts.set_looks";
     public const string VerifyCheckWords = "verify.check_words";
     public const string VerifyCheckOldCode = "verify.check_old_code";
     public const string VerifyWordHint = "verify.word_hint";
@@ -396,6 +397,26 @@ public sealed class Contact
     [JsonPropertyName("picture")] public ContactPicture? Picture { get; set; }
     /// <summary>Whether the friend's Raven has your newest picture choice (<see cref="MyPictureStates"/>).</summary>
     [JsonPropertyName("my_picture")] public string? MyPicture { get; set; }
+    /// <summary>
+    /// Which of an app's drawings stands for this friend while they have no picture: a number an app
+    /// chose and the engine keeps on this computer (contacts.set_looks), 0 to 65535; null: none yet.
+    /// </summary>
+    [JsonPropertyName("look")] public int? Look { get; set; }
+}
+
+/// <summary>Result of contacts.set_looks.</summary>
+public sealed class LooksAnswer
+{
+    /// <summary>Each friend named, once, with the look now kept (null: none).</summary>
+    [JsonPropertyName("looks")] public List<FriendLook> Looks { get; set; } = new();
+    /// <summary>The addresses that are no friend's: skipped, the others are done.</summary>
+    [JsonPropertyName("not_contacts")] public List<string> NotContacts { get; set; } = new();
+}
+
+public sealed class FriendLook
+{
+    [JsonPropertyName("address")] public string Address { get; set; } = "";
+    [JsonPropertyName("look")] public int? Look { get; set; }
 }
 
 /// <summary>Why contacts.warm is asked: a chat opened, or the person writes in it.</summary>

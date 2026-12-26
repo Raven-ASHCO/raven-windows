@@ -92,6 +92,17 @@ public static class RavenApi
     public static async Task<Contact> ContactsUnverifyAsync(this IRavenEngine e, string address, CancellationToken ct = default)
         => (await e.CallAsync<ContactResult>(RavenOps.ContactsUnverify, new JsonObject { ["address"] = address }, ct).ConfigureAwait(false)).Contact;
 
+    /// <summary>
+    /// contacts.set_looks: keeps each friend's look (<see cref="Contact.Look"/>), null forgets it. With
+    /// <paramref name="ifNone"/> a friend who has one keeps it, so two apps on one profile agree.
+    /// </summary>
+    public static Task<LooksAnswer> ContactsSetLooksAsync(this IRavenEngine e, IEnumerable<(string Address, ushort? Look)> looks, bool ifNone, CancellationToken ct = default)
+    {
+        var list = new JsonArray();
+        foreach ((string address, ushort? look) in looks) list.Add((JsonNode)new JsonObject { ["address"] = address, ["look"] = look });
+        return e.CallAsync<LooksAnswer>(RavenOps.ContactsSetLooks, new JsonObject { ["looks"] = list, ["if_none"] = ifNone }, ct);
+    }
+
     /// <summary>Readies the way over Tor to a verified friend before a message goes; <paramref name="why"/> is one of <see cref="WarmReasons"/>.</summary>
     public static Task<WarmAnswer> ContactsWarmAsync(this IRavenEngine e, string address, string why, CancellationToken ct = default)
         => e.CallAsync<WarmAnswer>(RavenOps.ContactsWarm, new JsonObject { ["address"] = address, ["why"] = why }, ct);

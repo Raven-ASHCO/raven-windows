@@ -115,16 +115,49 @@ public sealed class EngineTests
     /// other tests expect none.
     /// </summary>
     [TestMethod]
+    public async Task Looks_AreKeptWithTheFriend_AndGoWithThem()
+    {
+        IRavenEngine engine = EngineLab.Engine();
+        await EngineLab.SetUpProfileAsync(engine);
+        async Task<int?> LookAsync() => (await engine.ContactsListAsync()).Single(c => c.Address == TestFriend).Look;
+
+        await engine.ContactsAddAsync(TestFriendInvite, "Test Friend");
+        try
+        {
+            Assert.IsNull(await LookAsync());
+            LooksAnswer kept = await engine.ContactsSetLooksAsync(new (string, ushort?)[] { (TestFriend, 65535), ("no one", 1) }, ifNone: true);
+            Assert.AreEqual(65535, kept.Looks.Single().Look);
+            Assert.AreEqual("no one", kept.NotContacts.Single());
+            Assert.AreEqual(65535, await LookAsync());
+
+            kept = await engine.ContactsSetLooksAsync(new (string, ushort?)[] { (TestFriend, 7) }, ifNone: true);
+            Assert.AreEqual(65535, kept.Looks.Single().Look, "the first choice stays");
+            await engine.ContactsSetLooksAsync(new (string, ushort?)[] { (TestFriend, 0) }, ifNone: false);
+            Assert.AreEqual(0, await LookAsync());
+            await engine.ContactsSetLooksAsync(new (string, ushort?)[] { (TestFriend, null) }, ifNone: true);
+            Assert.IsNull(await LookAsync(), "null forgets it");
+        }
+        finally
+        {
+            await engine.ContactsRemoveAsync(TestFriend);
+        }
+        Assert.AreEqual(0, (await engine.ContactsListAsync()).Count);
+    }
+
+    /// <summary>A friend of the tests: the public key of an RFC 8032 test vector, no one's.</summary>
+    private const string TestFriend = "rvn1qyulwy7s5ezz20cy222zrw04rwds39uapqakqskn";
+    private const string TestFriendInvite = "raven:" + TestFriend + ":3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
+
+    [TestMethod]
     public async Task ChatControls_WorkOnAFriend_AndLeaveNoneBehind()
     {
-        const string address = "rvn1qyulwy7s5ezz20cy222zrw04rwds39uapqakqskn";
-        const string invite = "raven:" + address + ":3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
+        const string address = TestFriend;
         IRavenEngine engine = EngineLab.Engine();
         await EngineLab.SetUpProfileAsync(engine);
         var chats = new ChatControls(engine);
         async Task<Contact> FriendAsync() => (await engine.ContactsListAsync()).Single(c => c.Address == address);
 
-        Contact added = await engine.ContactsAddAsync(invite, "Test Friend");
+        Contact added = await engine.ContactsAddAsync(TestFriendInvite, "Test Friend");
         try
         {
             Assert.AreEqual(address, added.Address);

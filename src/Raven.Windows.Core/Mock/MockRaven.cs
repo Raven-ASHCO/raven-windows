@@ -308,6 +308,10 @@ public sealed partial class MockRaven : IRavenEngine
                 return Obj(("warming", false), ("why", c.Blocked ? "blocked" : "not_verified"));
             }
 
+            case RavenOps.ContactsSetLooks:
+                RequireReady();
+                return SetLooks(a);
+
             case RavenOps.ContactsBlock:
             case RavenOps.ContactsUnblock:
             case RavenOps.ContactsUnverify:
